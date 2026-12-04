@@ -10,6 +10,10 @@ import { FollowCamera } from './camera/FollowCamera';
 import { NpcController } from './npc/NpcController';
 import { StealthSystem } from './stealth/StealthSystem';
 import { VisionVisualization } from './stealth/VisionVisualization';
+import { ItemSystem } from './items/ItemSystem';
+import { createHouseTasks } from './tasks/HouseTasks';
+import { TaskSystem } from './tasks/TaskSystem';
+import { TaskUI } from './ui/TaskUI';
 import { UI } from './ui/UI';
 import './style.css';
 
@@ -40,12 +44,16 @@ function boot(root: HTMLElement) {
   const camera = new FollowCamera(physics);
   const input = new Input(renderer.domElement);
   const cursor = new CursorController(renderer.domElement);
+  const taskData = createHouseTasks();
+  const items = new ItemSystem(taskData.items, physics, taskData.bounds); house.group.add(items.group);
   const npcs = house.npcs.map(def => new NpcController(def, physics)); npcs.forEach(n => scene.add(n.visual.group));
   const vision = new VisionVisualization(physics, npcs, house.group, mobile ? 256 : 512);
   const stealth = new StealthSystem(physics, npcs, house.hidingSpots); scene.add(stealth.debug);
+  const tasks = new TaskSystem(taskData.definitions, items, npcs, physics);
   const ui = new UI(root, house);
+  const taskUI = new TaskUI(root, tasks, physics);
   const touch = new TouchControls(root, renderer.domElement, input);
-  let mode: 'intro' | 'play' | 'pause' | 'caught' | 'inspect' = 'intro';
+  let mode: 'intro' | 'play' | 'pause' | 'caught' | 'inspect' | 'tasks' = 'intro';
   let time = 0, accumulator = 0, previous = performance.now(), fps = 60, uiTimer = 0;
   const pause = () => {
     if (mode !== 'play') return;
@@ -55,12 +63,19 @@ function boot(root: HTMLElement) {
     mode = 'play'; input.reset(); ui.hideOverlay(); touch.setEnabled(true); renderer.domElement.focus({ preventScroll: true });
     if (!touch.active) void cursor.capture();
   };
-  const retry = () => { player.reset(house.spawn); npcs.forEach(n => n.reset()); stealth.reset(); camera.reset(); vision.invalidate(); time = 0; accumulator = 0; play(); };
+  const retry = (fresh = mode !== 'caught') => {
+    tasks.interrupt(); if (fresh) { tasks.reset(); items.reset(); } else items.recoverHeld(); taskUI.clear();
+    player.carryRadius = 0; player.reset(house.spawn); npcs.forEach(n => n.reset()); stealth.reset(); camera.reset(); vision.invalidate(); time = 0; accumulator = 0; play(); };
   ui.onTitle = () => {
+    tasks.reset(); items.reset(); taskUI.clear(); player.carryRadius = 0;
     mode = 'intro'; touch.setEnabled(false); input.reset(); cursor.release(); player.reset(house.spawn); npcs.forEach(n => n.reset());
     stealth.reset(); camera.reset(); vision.invalidate(); time = 0; accumulator = 0; ui.showStart();
   };
-  ui.onStart = play; ui.onRetry = retry;
+  ui.onStart = play; ui.onRetry = () => retry();
+  taskUI.onToggle = open => {
+    if (open && mode === 'play') { mode = 'tasks'; input.reset(); touch.setEnabled(false); cursor.release(); taskUI.show(true); }
+    else if (!open && mode === 'tasks') { taskUI.show(false); play(); }
+  };
   const toggleDebug = () => { stealth.debug.visible = !stealth.debug.visible; };
   ui.onPause = pause;
   ui.onCursor = () => { if (mode === 'play') cursor.toggle(); };
@@ -71,8 +86,9 @@ function boot(root: HTMLElement) {
   // Capture while the browser still has the direct key gesture, rather than from requestAnimationFrame.
   window.addEventListener('keydown', event => {
     if (event.repeat) return;
+    if (event.code === 'KeyT') { event.preventDefault(); taskUI.onToggle(mode !== 'tasks'); }
     if (event.code === 'Tab' && mode === 'play') { event.preventDefault(); cursor.toggle(); }
-    if (event.code === 'Escape') { event.preventDefault(); if (mode === 'play') pause(); else if (mode === 'pause' || mode === 'inspect') play(); }
+    if (event.code === 'Escape') { event.preventDefault(); if (mode === 'tasks') taskUI.onToggle(false); else if (mode === 'play') pause(); else if (mode === 'pause' || mode === 'inspect') play(); }
   });
   window.addEventListener('blur', pause); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   renderer.domElement.addEventListener('click', () => { if (mode === 'play' && !touch.active && !cursor.locked) void cursor.capture(); });
@@ -89,6 +105,7 @@ function boot(root: HTMLElement) {
     const mouse = input.mouse();
     if (mode === 'play') {
       camera.rotate(mouse.x, mouse.y);
+      if (input.take('KeyF')) { items.interact(player); player.carryRadius = items.carryRadius; }
       if (input.take('KeyE')) {
         if (!player.startClimb()) {
           const item = nearby();
@@ -98,12 +115,13 @@ function boot(root: HTMLElement) {
       accumulator += dt;
       while (mode === 'play' && accumulator >= 1 / 120) {
         const step = 1 / 120; time += step;
-        player.update(step, input, camera.yaw); npcs.forEach(n => n.update(step, time)); stealth.update(step, player);
+        player.carryRadius = items.carryRadius; player.update(step, input, camera.yaw); items.update(player); npcs.forEach(n => n.update(step, time)); tasks.update(step); stealth.update(step, player);
         accumulator -= step;
         if (stealth.caught) { mode = 'caught'; touch.setEnabled(false); input.reset(); cursor.release(); ui.showCaught(); accumulator = 0; break; }
       }
-      if (player.position.y < -1) retry();
+      if (player.position.y < -1) retry(false);
     } else accumulator = 0;
+    player.carryRadius = items.carryRadius;
     player.render(dt, time); camera.update(dt, player);
     // At extreme upward angles the camera approaches the body; keep the view clear.
     player.visual.group.visible = camera.actualDistance > PLAYER.height * .95;
@@ -114,14 +132,19 @@ function boot(root: HTMLElement) {
     if (uiTimer > .08) {
       const climb = mode === 'play' ? player.climbCandidate() : null;
       const item = mode === 'play' ? nearby() : null;
-      const action = climb ? `${climb.collider.id}によじ登る` : item ? `${item.name}を調べる` : '';
-      ui.update(player, stealth, npcs, fps, camera.actualDistance, cursor.locked, action, vision.enabled); touch.sync(player.crouched); uiTimer = 0;
+      const carry = mode === 'play' ? items.hint(player) : '';
+      const placing = items.held ? items.placement(player) : null;
+      const destination = placing ? tasks.destinationHint(placing) : '';
+      const useCarry = !!carry && !(touch.active && items.held && climb);
+      const action = useCarry ? carry + (destination ? `（${destination}）` : '') : climb ? `${climb.collider.id}によじ登る` : item ? `${item.name}を調べる` : '';
+      ui.update(player, stealth, npcs, fps, camera.actualDistance, cursor.locked, action, vision.enabled, useCarry ? 'F' : 'E'); touch.sync(player.crouched, useCarry ? { code: 'KeyF', label: items.held ? '置く' : '拾う' } : { code: 'KeyE', label: climb ? '登る' : '調べる\n登る' }); taskUI.update(); uiTimer = 0;
     }
+    taskUI.render(dt, camera.camera, mode === 'play');
     vision.render(renderer, scene, camera.camera, mode !== 'intro');
   }
   // Read-only diagnostics for local browser verification; omitted from production.
   if (import.meta.env.DEV) Object.defineProperty(window, '__ZASHIKI__', { value: {
-    snapshot: () => ({ mode, time, player: { position: player.position.toArray(), grounded: player.grounded, speed: player.speed, crouched: player.crouched, height: player.height, climbing: player.climbing }, camera: { position: camera.camera.position.toArray(), distance: camera.actualDistance, yaw: camera.yaw, pitch: camera.pitch }, input: { movement: input.movement(), running: input.down('ShiftLeft', 'ShiftRight') }, stealth: { suspicion: stealth.suspicion, visible: stealth.visible, hidden: stealth.hidingName }, npcs: npcs.map(n => ({ name: n.definition.name, position: n.position.toArray(), label: n.label, activity: n.activity })), colliders: house.colliders.length, meshes: renderer.info.render.calls })
+    snapshot: () => ({ mode, time, player: { position: player.position.toArray(), grounded: player.grounded, speed: player.speed, crouched: player.crouched, height: player.height, climbing: player.climbing }, camera: { position: camera.camera.position.toArray(), distance: camera.actualDistance, yaw: camera.yaw, pitch: camera.pitch }, input: { movement: input.movement(), running: input.down('ShiftLeft', 'ShiftRight') }, stealth: { suspicion: stealth.suspicion, visible: stealth.visible, hidden: stealth.hidingName }, npcs: npcs.map(n => ({ name: n.definition.name, position: n.position.toArray(), label: n.label, activity: n.activity })), tasks: tasks.rows(), held: items.held?.definition.id ?? null, items: items.items.map(i => ({ id: i.definition.id, status: i.status, moved: i.moved, position: i.mesh.position.toArray() })), colliders: house.colliders.length, meshes: renderer.info.render.calls })
   } });
   requestAnimationFrame(frame);
 }

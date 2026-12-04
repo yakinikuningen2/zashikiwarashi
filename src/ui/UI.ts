@@ -50,7 +50,7 @@ export class UI {
       <section id="warning" class="warning" aria-label="発見メーター"><div class="warning-heading"><span id="warning-label">発見メーター</span><strong id="warning-value">0%</strong></div><div class="warning-track" role="progressbar" aria-label="発見される危険度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="warning-fill"></div></div></section>
       <div id="hiding-state" class="hiding-state" hidden>隠れ中</div>
       <div id="action-hint" class="action-hint" hidden></div>
-      <footer class="controls" aria-label="操作方法"><span><kbd>WASD</kbd>移動</span><span><kbd>マウス</kbd>視点</span><span><kbd>Space</kbd>ジャンプ</span><span><kbd>Shift</kbd>走る</span><span id="crouch-key"><kbd>C</kbd>しゃがみ切替</span><span><kbd>E</kbd>調べる・登る</span><span><kbd>Tab</kbd>カーソル</span><span><kbd>V</kbd>視界範囲</span><span><kbd>G</kbd>ゲージ停止</span><span><kbd>Esc</kbd>一時停止</span></footer>
+      <footer class="controls" aria-label="操作方法"><span><kbd>WASD</kbd>移動</span><span><kbd>マウス</kbd>視点</span><span><kbd>Space</kbd>ジャンプ</span><span><kbd>Shift</kbd>走る</span><span id="crouch-key"><kbd>C</kbd>しゃがみ切替</span><span><kbd>E</kbd>調べる・登る</span><span><kbd>F</kbd>拾う・置く</span><span><kbd>T</kbd>お手伝い</span><span><kbd>Tab</kbd>カーソル</span><span><kbd>V</kbd>視界範囲</span><span><kbd>G</kbd>ゲージ停止</span><span><kbd>Esc</kbd>一時停止</span></footer>
       <div class="debug-panel" id="debug-panel" hidden></div>
       <div class="overlay" id="overlay"></div>
     `);
@@ -86,7 +86,7 @@ export class UI {
   }
   showStart() {
     this.overlay.closest<HTMLElement>('#app')!.dataset.screen = 'start';
-    this.overlay.innerHTML = `<section class="menu start-menu" aria-label="スタート画面"><p class="start-subtitle">座敷童子</p><h1>座敷のこびと</h1><button class="primary" id="start">はじめる</button><details class="start-help"><summary>操作方法</summary><dl class="keyboard-help"><dt>WASD</dt><dd>移動</dd><dt>マウス</dt><dd>視点</dd><dt>Space</dt><dd>ジャンプ</dd><dt>Shift</dt><dd>押している間、走る</dd><dt>C</dt><dd>押すたびに、しゃがむ／立つ</dd><dt>E</dt><dd>調べる・よじ登る</dd><dt>Tab</dt><dd>カーソルの表示・非表示</dd><dt>Esc</dt><dd>一時停止</dd><dt>V</dt><dd>人間の視界範囲を表示・非表示</dd><dt>G</dt><dd>発見ゲージの停止・再開</dd></dl><dl class="touch-help"><dt>左スティック</dt><dd>移動（傾ける量で速さを調整）</dd><dt>画面ドラッグ</dt><dd>視点を回す</dd><dt>ジャンプ</dt><dd>タップしてジャンプ</dd><dt>走る</dt><dd>押している間、走る</dd><dt>しゃがむ</dt><dd>タップでしゃがむ／立つ</dd><dt>調べる・登る</dt><dd>近くを調べる・よじ登る</dd><dt>右上のボタン</dt><dd>一時停止・視界表示・ゲージ停止</dd></dl></details></section>`;
+    this.overlay.innerHTML = `<section class="menu start-menu" aria-label="スタート画面"><p class="start-subtitle">座敷童子</p><h1>座敷のこびと</h1><button class="primary" id="start">はじめる</button><details class="start-help"><summary>操作方法</summary><dl class="keyboard-help"><dt>WASD</dt><dd>移動</dd><dt>マウス</dt><dd>視点</dd><dt>Space</dt><dd>ジャンプ</dd><dt>Shift</dt><dd>押している間、走る</dd><dt>C</dt><dd>押すたびに、しゃがむ／立つ</dd><dt>E</dt><dd>調べる・よじ登る</dd><dt>F</dt><dd>小物を拾う・置く（1個まで）</dd><dt>T</dt><dd>お手伝い一覧</dd><dt>Tab</dt><dd>カーソルの表示・非表示</dd><dt>Esc</dt><dd>一時停止</dd><dt>V</dt><dd>人間の視界範囲を表示・非表示</dd><dt>G</dt><dd>発見ゲージの停止・再開</dd></dl><dl class="touch-help"><dt>左スティック</dt><dd>移動（傾ける量で速さを調整）</dd><dt>画面ドラッグ</dt><dd>視点を回す</dd><dt>ジャンプ</dt><dd>タップしてジャンプ</dd><dt>走る</dt><dd>押している間、走る</dd><dt>しゃがむ</dt><dd>タップでしゃがむ／立つ</dd><dt>調べる・登る</dt><dd>近くを調べる・よじ登る</dd><dt>右上のボタン</dt><dd>一時停止・お手伝い一覧・表示設定</dd></dl></details></section>`;
     this.overlay.hidden = false;
     this.overlay.querySelector('#start')?.addEventListener('click', () => this.onStart());
     this.overlay.querySelector('.start-menu')?.insertAdjacentHTML('beforeend', `<label class="start-test"><input id="start-test" type="checkbox" ${this.detectionPaused ? 'checked' : ''}> 発見ゲージを増やさない（開発用）</label>`);
@@ -112,7 +112,7 @@ export class UI {
     this.overlay.hidden = false;
     this.overlay.querySelector('#close-inspection')?.addEventListener('click', () => this.onCloseInspection());
   }
-  update(player: PlayerController, stealth: StealthSystem, npcs: NpcController[], fps: number, cameraDistance: number, cursorLocked: boolean, action: string, visionVisible: boolean) {
+  update(player: PlayerController, stealth: StealthSystem, npcs: NpcController[], fps: number, cameraDistance: number, cursorLocked: boolean, action: string, visionVisible: boolean, actionKey = 'E') {
     this.visionButton.setAttribute('aria-pressed', String(visionVisible));
     this.visionButton.setAttribute('aria-label', visionVisible ? '人間の視界範囲を非表示' : '人間の視界範囲を表示');
     this.visionLegend.hidden = !visionVisible;
@@ -120,7 +120,7 @@ export class UI {
     this.room.textContent = currentRoom?.name ?? '';
     this.map.draw(player, npcs, currentRoom?.id ?? '');
     this.action.hidden = !action;
-    this.action.textContent = action ? `${this.overlay.closest<HTMLElement>('#app')!.dataset.input === 'touch' ? '調べる・登る：' : 'E　'}${action}` : '';
+    this.action.textContent = action ? `${this.overlay.closest<HTMLElement>('#app')!.dataset.input === 'touch' ? '' : actionKey + '　'}${action}` : '';
     this.hiding.hidden = !stealth.hidingName || stealth.visible || stealth.suspicion >= .015;
     this.crouchKey.classList.toggle('active', player.crouched);
     this.warningLabel.textContent = stealth.visible ? '見つかりそう！' : stealth.suspicion >= .015 ? '警戒中' : '発見メーター';

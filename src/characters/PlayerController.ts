@@ -9,6 +9,8 @@ export class PlayerController implements PlayerState {
   readonly visual = new CharacterVisual(true, 0xa84f43);
   readonly position: Vector3;
   height: number = STAND; crouched = false; grounded = false; speed = 0; yaw = Math.PI; climbing = false;
+  carryRadius = 0;
+  get radius() { return Math.max(RADIUS, this.carryRadius); }
   private velocity = new Vector3();
   private grace = 0; private jumpBuffer = 0;
   private crouchRequested = false;
@@ -16,7 +18,7 @@ export class PlayerController implements PlayerState {
   constructor(private physics: PhysicsWorld, spawn: Vector3) { this.position = spawn.clone(); }
   reset(spawn: Vector3) {
     this.position.copy(spawn); this.velocity.set(0, 0, 0); this.climbing = false; this.crouched = false;
-    this.height = STAND; this.grounded = false; this.speed = 0; this.grace = 0; this.jumpBuffer = 0; this.crouchRequested = false;
+    this.carryRadius = 0; this.height = STAND; this.grounded = false; this.speed = 0; this.grace = 0; this.jumpBuffer = 0; this.crouchRequested = false;
   }
   climbCandidate(): { collider: Collider; target: Vector3 } | null {
     if (!this.grounded || this.climbing) return null;
@@ -30,13 +32,13 @@ export class PlayerController implements PlayerState {
       const edge = collider.box.clampPoint(this.position, new Vector3()); edge.y = this.position.y;
       const offset = edge.clone().sub(this.position); const distance = offset.length();
       if (distance >= nearest || distance < .005 || offset.normalize().dot(forward) < .25) continue;
-      const target = edge.clone().addScaledVector(offset, RADIUS + .018); target.y = collider.box.max.y + .001;
-      if (!this.physics.clear(target, RADIUS, STAND)) continue;
+      const target = edge.clone().addScaledVector(offset, this.radius + .018); target.y = collider.box.max.y + .001;
+      if (!this.physics.clear(target, this.radius, STAND)) continue;
       const lift = this.position.clone(); lift.y = target.y;
-      if (!this.physics.clear(lift, RADIUS, STAND)) continue;
+      if (!this.physics.clear(lift, this.radius, STAND)) continue;
       // Validate the entire mantle path, including clearance above the ledge.
       let safe = true;
-      for (let i = 1; i <= 10; i++) if (!this.physics.clear(lift.clone().lerp(target, i / 10), RADIUS, STAND)) { safe = false; break; }
+      for (let i = 1; i <= 10; i++) if (!this.physics.clear(lift.clone().lerp(target, i / 10), this.radius, STAND)) { safe = false; break; }
       if (!safe) continue;
       best = { collider, target }; nearest = distance;
     }
@@ -59,7 +61,7 @@ export class PlayerController implements PlayerState {
       if (t === 1) { this.position.copy(this.climbTo); this.climbing = false; this.grounded = true; }
       return;
     }
-    this.crouched = this.crouchRequested || (this.crouched && !this.physics.clear(this.position, RADIUS, STAND));
+    this.crouched = this.crouchRequested || (this.crouched && !this.physics.clear(this.position, this.radius, STAND));
     this.height = this.crouched ? CROUCH : STAND;
     const { x, z } = input.movement();
     const direction = new Vector3(x, 0, z).applyAxisAngle(new Vector3(0, 1, 0), cameraYaw);
@@ -72,16 +74,16 @@ export class PlayerController implements PlayerState {
     if (this.jumpBuffer > 0 && this.grace > 0 && !this.crouched) { this.velocity.y = PLAYER.jumpSpeed; this.jumpBuffer = 0; this.grace = 0; this.grounded = false; }
     this.velocity.y -= PLAYER.gravity * dt;
     const previous = this.position.clone();
-    const hit = this.physics.move(this.position, this.velocity.clone().multiplyScalar(dt), RADIUS, this.height);
+    const hit = this.physics.move(this.position, this.velocity.clone().multiplyScalar(dt), this.radius, this.height);
     // Accept a step only when it improves horizontal progress AND lands on a surface.
     // Counting the upward offset as progress made the old code hop against tall walls.
     if ((hit.x || hit.z) && this.grounded && this.velocity.y <= 0) {
       const step = previous.clone().add(new Vector3(0, PLAYER.stepHeight, 0));
-      if (this.physics.clear(step, RADIUS, this.height)) {
-        this.physics.move(step, new Vector3(this.velocity.x * dt, 0, this.velocity.z * dt), RADIUS, this.height);
+      if (this.physics.clear(step, this.radius, this.height)) {
+        this.physics.move(step, new Vector3(this.velocity.x * dt, 0, this.velocity.z * dt), this.radius, this.height);
         const horizontalProgress = (p: Vector3) => (p.x - previous.x) * direction.x + (p.z - previous.z) * direction.z;
         if (horizontalProgress(step) > horizontalProgress(this.position) + .00001) {
-          const landing = this.physics.move(step, new Vector3(0, -PLAYER.stepHeight - .002, 0), RADIUS, this.height);
+          const landing = this.physics.move(step, new Vector3(0, -PLAYER.stepHeight - .002, 0), this.radius, this.height);
           if (landing.grounded) { this.position.copy(step); hit.grounded = true; hit.y = true; }
         }
       }
@@ -96,5 +98,6 @@ export class PlayerController implements PlayerState {
     this.visual.group.position.copy(this.position);
     this.visual.group.rotation.y = MathUtils.damp(this.visual.group.rotation.y, this.yaw, 18, dt);
     this.visual.animate(dt, this.speed, this.crouched, this.grounded, this.climbing, 'idle', time);
+    this.visual.carryPose(this.carryRadius > 0);
   }
 }

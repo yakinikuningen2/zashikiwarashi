@@ -9,7 +9,7 @@ export class Input {
   private dragging = false;
   constructor(canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', e => {
-      if (['Space', 'Tab', 'F3', 'KeyC', 'KeyV', 'KeyG', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) e.preventDefault();
+      if (['Space', 'Tab', 'F3', 'KeyF', 'KeyT', 'KeyC', 'KeyV', 'KeyG', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) e.preventDefault();
       if (!this.held.has(e.code) && !e.repeat) this.pressed.add(e.code);
       this.held.add(e.code);
     });

@@ -10,7 +10,8 @@
     "serve": "node scripts/serve-static.mjs",
     "test": "vitest run",
     "serve:phone": "node scripts/serve-static.mjs --lan",
-    "test:mobile": "node scripts/check-mobile.mjs"
+    "test:mobile": "node scripts/check-mobile.mjs",
+    "test:tasks": "node scripts/check-tasks.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"

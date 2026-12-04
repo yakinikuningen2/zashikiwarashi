@@ -11,6 +11,7 @@ export class TouchControls {
   private lookPosition = { x: 0, y: 0 };
   private runPointers = new Set<number>();
   private captures = new Map<number, HTMLElement>();
+  private interaction = { code: 'KeyE', label: '調べる\n登る' };
   private enabled = false;
   private touchMode = window.matchMedia('(pointer: coarse)').matches;
   get active() { return this.touchMode; }
@@ -61,14 +62,14 @@ export class TouchControls {
         switch (button.dataset.action) {
           case 'run': this.runPointers.add(event.pointerId); this.input.hold('ShiftLeft', true); button.setAttribute('aria-pressed', 'true'); break;
           case 'crouch': this.input.press('KeyC'); break;
-          case 'interact': this.input.press('KeyE'); break;
+          case 'interact': this.input.press(this.interaction.code); break;
           case 'jump': this.input.press('Space'); break;
         }
       });
       // Retain semantic button activation for keyboard and assistive technology.
       button.addEventListener('click', event => {
         if (!this.enabled || event.detail !== 0) return;
-        const code = ({ crouch: 'KeyC', interact: 'KeyE', jump: 'Space' } as Record<string, string>)[button.dataset.action ?? ''];
+        const code = ({ crouch: 'KeyC', interact: this.interaction.code, jump: 'Space' } as Record<string, string>)[button.dataset.action ?? ''];
         if (code) this.input.press(code);
       });
     });
@@ -85,7 +86,8 @@ export class TouchControls {
     if (!enabled) this.reset();
     this.element.hidden = !enabled || !this.touchMode;
   }
-  sync(crouched: boolean) {
+  sync(crouched: boolean, interaction = { code: 'KeyE', label: '調べる\n登る' }) {
+    this.interaction = interaction; this.element.querySelector<HTMLButtonElement>('[data-action=\"interact\"]')!.textContent = interaction.label;
     this.crouch.setAttribute('aria-pressed', String(crouched));
     this.crouch.textContent = crouched ? '立つ' : 'しゃがむ';
   }

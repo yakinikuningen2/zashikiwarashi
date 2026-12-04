@@ -75,6 +75,20 @@ export class CharacterVisual {
     this.body.position.y = this.footOffset;
     this.group.scale.setScalar((small ? PLAYER.height : 1.65) / modelHeight);
   }
+  carryPose(carrying: boolean) { if (carrying) { this.leftArm.rotation.x = -1.2; this.rightArm.rotation.x = -1.2; } }
+  reactPose(target: T.Vector3, bend: number, pleased: boolean) {
+    this.body.rotation.x = bend * .55;
+    this.body.scale.y = 1 - bend * .18;
+    this.body.position.y = this.footOffset * this.body.scale.y;
+    this.rightArm.rotation.x = -1.45 - bend * .35;
+    if (pleased) { this.head.rotation.z = .06; this.leftArm.rotation.x = -.5; }
+    this.group.updateMatrixWorld(true);
+    this.head.lookAt(target);
+    this.group.updateMatrixWorld(true);
+    const footY = new T.Box3().setFromObject(this.group).min.y;
+    this.body.position.y += Math.max(0, (this.group.position.y - footY) / this.group.scale.y);
+    this.group.updateMatrixWorld(true);
+  }
   get lookYaw() { return this.head.rotation.y; }
   eyePosition(target: T.Vector3) {
     this.group.updateMatrixWorld(true);
@@ -93,6 +107,7 @@ export class CharacterVisual {
     // Animate without moving the soles below the ground plane.
     this.body.position.y = this.footOffset * this.body.scale.y + (grounded && speed > .02 ? Math.abs(Math.sin(this.phase)) * .008 : Math.sin(time * 2) * .001);
     if (activity === 'sit') { this.leftLeg.rotation.x = -1.45; this.rightLeg.rotation.x = -1.45; }
+    this.head.rotation.z = 0;
     this.head.rotation.y = activity === 'look' ? Math.sin(time * 1.15) * .55 : Math.sin(time * .7) * .025;
     this.head.rotation.x = this.small ? 0 : activity === 'inspect' ? .45 : .28;
   }

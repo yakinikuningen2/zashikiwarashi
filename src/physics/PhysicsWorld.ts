@@ -74,7 +74,7 @@ export class PhysicsWorld {
     }
     return Number.isFinite(height) ? height : p.y;
   }
-  segment(from: Vector3, to: Vector3, filter: 'occluder' | 'camera' = 'occluder', padding = 0): number | null {
+  segment(from: Vector3, to: Vector3, filter: 'occluder' | 'camera' = 'occluder', padding = 0, ignore?: Collider): number | null {
     const direction = to.clone().sub(from);
     const length = direction.length();
     if (filter === 'occluder' && length > 0) { this.visionRay.set(from, direction.clone().normalize()); this.visionRay.near = .0001; this.visionRay.far = length; }
@@ -92,7 +92,7 @@ export class PhysicsWorld {
         continue;
       }
       for (const collider of node.items) {
-        if (!collider[filter]) continue;
+        if (collider === ignore || !collider[filter]) continue;
         const near = segmentEntry(collider.box, from, direction, padding, nearest);
         if (near === null) continue;
         // Vision must pass through the empty corners around round or rotated objects.
