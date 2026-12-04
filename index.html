@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>座敷のこびと — ゲームを開く</title>
+  <style>body{margin:0;min-height:100vh;display:grid;place-content:center;background:#26392e;color:#eee8d6;font:16px/2 "Yu Gothic",sans-serif;padding:24px;box-sizing:border-box}h1{font:28px serif}a{color:#e1cf9f}p{max-width:520px}code{color:#e1cf9f}</style>
+</head>
+<body>
+  <h1>座敷のこびと</h1>
+  <p id="message">ゲームを開いています……</p>
+  <p><a href="./dist/index.html">ゲーム画面を開く</a></p>
+  <script>
+    // Live Server serves the prebuilt game. Vite rewrites this entry to game.html.
+    if (location.protocol === 'file:') {
+      document.getElementById('message').textContent = 'このindex.htmlを右クリックして「Open with Live Server」で開いてください。';
+    } else {
+      fetch('./dist/index.html', { cache: 'no-store' }).then(response => {
+        if (!response.ok) throw new Error('build missing');
+        location.replace('./dist/index.html' + location.search + location.hash);
+      }).catch(() => {
+        document.getElementById('message').textContent = '配布用ファイルが見つかりません。フォルダ内で npm.cmd run build を実行してから、再読み込みしてください。';
+      });
+    }
+  </script>
+</body>
+</html>
