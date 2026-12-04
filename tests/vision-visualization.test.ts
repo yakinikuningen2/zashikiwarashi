@@ -1,48 +1,46 @@
-import { expect, test } from 'vitest';
-import { Box3, BufferGeometry, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+﻿import { expect, test, vi } from 'vitest';
+import * as T from 'three';
 import { PhysicsWorld } from '../src/physics/PhysicsWorld';
-import { createNpcCamera, updateNpcCamera } from '../src/npc/vision';
 import { NpcController } from '../src/npc/NpcController';
-import { traceVisionSurface, VisionVisualization } from '../src/stealth/VisionVisualization';
-import type { Collider, PlayerState } from '../src/core/types';
+import { VisionVisualization } from '../src/stealth/VisionVisualization';
 import { createHouse } from '../src/world/HouseStage';
 import { PlayerController } from '../src/characters/PlayerController';
+import type { PlayerState } from '../src/core/types';
 
-const solid = (id: string, min: Vector3, max: Vector3): Collider => ({ id, box: new Box3(min, max), camera: true, occluder: true, climbable: false });
-const wall = solid('壁', new Vector3(-10, 0, 2), new Vector3(10, 10, 2.2));
-const floor = solid('床', new Vector3(-10, -.2, -10), new Vector3(10, 0, 10));
+function fixture() {
+  const physics = new PhysicsWorld([]), stage = new T.Group();
+  const npc = new NpcController({ name: '人間', color: 0x888888, speed: .4, route: [{ position: new T.Vector3(), action: 'idle', duration: 999, facing: 0, label: '待機' }] }, physics); npc.update(0, 0);
+  const player: PlayerState = { position: new T.Vector3(0, 0, 2), height: .1, crouched: false, grounded: true, speed: 0, yaw: 0, climbing: false };
+  return { npc, player, vision: new VisionVisualization(physics, [npc], stage, 256) };
+}
 
-test('可視範囲の表示用レイは最初の遮蔽物で止まり、障害物がなければ視認距離まで伸びる', () => {
-  const camera = createNpcCamera(); updateNpcCamera(camera, new Vector3(0, 1.3, 0), 0, 0);
-  const clipped = traceVisionSurface(camera, new PhysicsWorld([wall]), 0, 0);
-  expect(clipped.hit).toBe(true); expect(clipped.point.z).toBeLessThan(2); expect(clipped.point.z).toBeGreaterThan(1.99);
-  const clear = traceVisionSurface(camera, new PhysicsWorld([]), 0, 0);
-  expect(clear.hit).toBe(false); expect(clear.point.z).toBeCloseTo(4.8);
+test('視界投影は分割更新を待たず、人間の目の位置と向きへ毎フレーム追従する', () => {
+  const { npc, player, vision } = fixture(); vision.update(1 / 60, player);
+  const before = vision.views[0]!.projection.clone(); npc.viewDirection.applyAxisAngle(new T.Vector3(0, 1, 0), .04); npc.eye.x += .01;
+  vision.update(1 / 120, player); const view = vision.views[0]!;
+  expect(view.projection.equals(before)).toBe(false);
+  expect(view.camera.position.distanceTo(npc.eye)).toBeLessThan(1e-9);
+  expect(view.camera.getWorldDirection(new T.Vector3()).distanceTo(npc.viewDirection)).toBeLessThan(1e-9);
+  expect(view.target.depthTexture).not.toBeNull(); expect(view.target.width).toBe(256);
 });
 
-test('可視表面を壁の手前だけに描き、視認中の色とV相当の表示切替が動く', () => {
-  const world = new PhysicsWorld([wall, floor]);
-  const npc = new NpcController({ name: '人間', color: 0x888888, speed: .4, route: [{ position: new Vector3(), action: 'idle', duration: 999, facing: 0, label: '待機' }] }, world);
-  npc.update(0, 0);
-  const player: PlayerState = { position: new Vector3(0, 0, 1.8), height: .1, crouched: false, grounded: true, speed: 0, yaw: 0, climbing: false };
-  const visualization = new VisionVisualization(world, [npc]); visualization.refresh(player);
-  const surface = visualization.group.children[0] as Mesh<BufferGeometry, MeshBasicMaterial>;
-  expect(surface.geometry.drawRange.count).toBeGreaterThan(0);
-  const positions = surface.geometry.getAttribute('position');
-  for (let i = 0; i < positions.count; i++) { expect(Number.isFinite(positions.getX(i))).toBe(true); expect(positions.getZ(i)).toBeLessThanOrEqual(2.0001); }
-  expect(surface.material.color.getHex()).toBe(0xe88066);
-  player.position.z = 3; visualization.update(.11, player);
-  expect(surface.material.color.getHex()).toBe(0xecc66f);
-  visualization.toggle(); visualization.update(.11, player); expect(visualization.group.visible).toBe(false);
-  visualization.toggle(); visualization.update(0, player); expect(visualization.group.visible).toBe(true);
+test('視界非表示・タイトル中は余分な描画をせず、深度描画後に通常のシーン状態へ戻す', () => {
+  const { vision } = fixture(), scene = new T.Scene(), camera = new T.PerspectiveCamera();
+  const override = new T.MeshBasicMaterial(); scene.overrideMaterial = override;
+  const render = vi.fn(), setRenderTarget = vi.fn();
+  const renderer = { shadowMap: { enabled: true }, getRenderTarget: () => null, setRenderTarget, clear: vi.fn(), render } as unknown as T.WebGLRenderer;
+  vision.render(renderer, scene, camera); expect(render).toHaveBeenCalledTimes(2);
+  expect(scene.overrideMaterial).toBe(override); expect(renderer.shadowMap.enabled).toBe(true); expect(setRenderTarget).toHaveBeenLastCalledWith(null);
+  render.mockClear(); vision.toggle(); vision.render(renderer, scene, camera); expect(render).toHaveBeenCalledTimes(1);
+  render.mockClear(); vision.toggle(); vision.render(renderer, scene, camera, false); expect(render).toHaveBeenCalledTimes(1);
 });
 
-test('実際の住宅でも全NPCの可視表面を描ける', () => {
+test('実際の住宅の材質と形状を使い、低解像度でもNPC全員の投影を更新できる', () => {
   const house = createHouse(), physics = new PhysicsWorld(house.colliders);
-  const npcs = house.npcs.map(n => new NpcController(n, physics)); npcs.forEach(n => n.update(0, 0));
-  const visualization = new VisionVisualization(physics, npcs), player = new PlayerController(physics, house.spawn);
-  visualization.refresh(player);
-  visualization.update(1 / 60, player);
-  const surfaces = visualization.group.children.filter(c => c instanceof Mesh) as Mesh[];
-  expect(surfaces.length).toBe(house.npcs.length); expect(surfaces.every(s => s.geometry.drawRange.count > 0)).toBe(true);
+  const npcs = house.npcs.map(def => new NpcController(def, physics)); npcs.forEach(n => n.update(0, 0));
+  const player = new PlayerController(physics, house.spawn), before = house.group.children.length;
+  const vision = new VisionVisualization(physics, npcs, house.group, 256); vision.update(1 / 60, player);
+  expect(house.group.children.length).toBe(before); expect(vision.views.length).toBe(npcs.length);
+  expect(vision.views.every(view => view.projection.elements.every(Number.isFinite))).toBe(true);
+  house.group.traverse(object => { if (object instanceof T.Mesh) { expect(object.layers.isEnabled(0)).toBe(true); expect(object.layers.isEnabled(1)).toBe(true); } });
 });

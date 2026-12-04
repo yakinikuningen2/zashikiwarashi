@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Input } from './core/Input';
+import { TouchControls } from './core/TouchControls';
 import { CursorController } from './core/CursorController';
 import { PLAYER } from './core/playerConfig';
 import { createHouse } from './world/HouseStage';
@@ -16,19 +17,20 @@ const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('Missing app root');
 try { boot(app); } catch (error) {
   const message = document.createElement('p'); message.className = 'error';
-  message.textContent = `ゲームを起動できませんでした。WebGL 2対応のPCブラウザで開いてください。\n${String(error)}`; app.append(message);
+  message.textContent = `ゲームを起動できませんでした。WebGL 2対応のブラウザで開いてください。\n${String(error)}`; app.append(message);
 }
 function boot(root: HTMLElement) {
-  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const mobile = window.matchMedia('(pointer: coarse)').matches;
+  const renderer = new T.WebGLRenderer({ antialias: !mobile, powerPreference: 'high-performance' });
   renderer.domElement.className = 'game'; renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', '座敷童子の3Dゲーム画面');
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.7));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.25 : 1.7));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
   renderer.setClearColor(0x9da68a); root.append(renderer.domElement);
   const scene = new T.Scene(); scene.background = new T.Color(0xaaa88a); scene.fog = new T.Fog(0xbfb99c, 13, 32);
   scene.add(new T.HemisphereLight(0xe7efd6, 0x877051, 2.1));
   const sunlight = new T.DirectionalLight(0xffdfaa, 3.0); sunlight.position.set(-6, 8, 4); sunlight.target.position.set(-2, 0, 0);
-  sunlight.castShadow = true; sunlight.shadow.mapSize.set(2048, 2048); sunlight.shadow.camera.left = -9; sunlight.shadow.camera.right = 9;
+  sunlight.castShadow = true; sunlight.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); sunlight.shadow.camera.left = -9; sunlight.shadow.camera.right = 9;
   sunlight.shadow.camera.top = 9; sunlight.shadow.camera.bottom = -9; sunlight.shadow.camera.near = .5; sunlight.shadow.camera.far = 25;
   sunlight.shadow.normalBias = .004; sunlight.shadow.bias = -.00006; scene.add(sunlight, sunlight.target);
   const bounce = new T.DirectionalLight(0xf5dfba, .6); bounce.position.set(4, 5, -4); scene.add(bounce);
@@ -39,22 +41,23 @@ function boot(root: HTMLElement) {
   const input = new Input(renderer.domElement);
   const cursor = new CursorController(renderer.domElement);
   const npcs = house.npcs.map(def => new NpcController(def, physics)); npcs.forEach(n => scene.add(n.visual.group));
-  const vision = new VisionVisualization(physics, npcs); scene.add(vision.group);
+  const vision = new VisionVisualization(physics, npcs, house.group, mobile ? 256 : 512);
   const stealth = new StealthSystem(physics, npcs, house.hidingSpots); scene.add(stealth.debug);
   const ui = new UI(root, house);
+  const touch = new TouchControls(root, renderer.domElement, input);
   let mode: 'intro' | 'play' | 'pause' | 'caught' | 'inspect' = 'intro';
   let time = 0, accumulator = 0, previous = performance.now(), fps = 60, uiTimer = 0;
   const pause = () => {
     if (mode !== 'play') return;
-    mode = 'pause'; input.reset(); cursor.release(); ui.showPause();
+    mode = 'pause'; touch.setEnabled(false); input.reset(); cursor.release(); ui.showPause();
   };
   const play = () => {
-    mode = 'play'; input.reset(); ui.hideOverlay(); renderer.domElement.focus();
-    void cursor.capture();
+    mode = 'play'; input.reset(); ui.hideOverlay(); touch.setEnabled(true); renderer.domElement.focus({ preventScroll: true });
+    if (!touch.active) void cursor.capture();
   };
   const retry = () => { player.reset(house.spawn); npcs.forEach(n => n.reset()); stealth.reset(); camera.reset(); vision.invalidate(); time = 0; accumulator = 0; play(); };
   ui.onTitle = () => {
-    mode = 'intro'; input.reset(); cursor.release(); player.reset(house.spawn); npcs.forEach(n => n.reset());
+    mode = 'intro'; touch.setEnabled(false); input.reset(); cursor.release(); player.reset(house.spawn); npcs.forEach(n => n.reset());
     stealth.reset(); camera.reset(); vision.invalidate(); time = 0; accumulator = 0; ui.showStart();
   };
   ui.onStart = play; ui.onRetry = retry;
@@ -72,7 +75,7 @@ function boot(root: HTMLElement) {
     if (event.code === 'Escape') { event.preventDefault(); if (mode === 'play') pause(); else if (mode === 'pause' || mode === 'inspect') play(); }
   });
   window.addEventListener('blur', pause); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  renderer.domElement.addEventListener('click', () => { if (mode === 'play' && !cursor.locked) void cursor.capture(); });
+  renderer.domElement.addEventListener('click', () => { if (mode === 'play' && !touch.active && !cursor.locked) void cursor.capture(); });
   const resize = () => { renderer.setSize(window.innerWidth, window.innerHeight); camera.resize(window.innerWidth, window.innerHeight); };
   window.addEventListener('resize', resize); resize();
   const nearby = () => house.inspectables.filter(i => i.position.distanceTo(player.position) <= i.radius).sort((a, b) => a.position.distanceTo(player.position) - b.position.distanceTo(player.position))[0];
@@ -89,7 +92,7 @@ function boot(root: HTMLElement) {
       if (input.take('KeyE')) {
         if (!player.startClimb()) {
           const item = nearby();
-          if (item) { mode = 'inspect'; input.reset(); cursor.release(); ui.showInspection(item.name, item.text); }
+          if (item) { mode = 'inspect'; touch.setEnabled(false); input.reset(); cursor.release(); ui.showInspection(item.name, item.text); }
         }
       }
       accumulator += dt;
@@ -97,7 +100,7 @@ function boot(root: HTMLElement) {
         const step = 1 / 120; time += step;
         player.update(step, input, camera.yaw); npcs.forEach(n => n.update(step, time)); stealth.update(step, player);
         accumulator -= step;
-        if (stealth.caught) { mode = 'caught'; input.reset(); cursor.release(); ui.showCaught(); accumulator = 0; break; }
+        if (stealth.caught) { mode = 'caught'; touch.setEnabled(false); input.reset(); cursor.release(); ui.showCaught(); accumulator = 0; break; }
       }
       if (player.position.y < -1) retry();
     } else accumulator = 0;
@@ -106,20 +109,19 @@ function boot(root: HTMLElement) {
     player.visual.group.visible = camera.actualDistance > PLAYER.height * .95;
     // Keep the initial house alive visually without advancing its routines.
     if (mode === 'intro') npcs.forEach(n => n.update(0, time));
-    if (mode === 'intro') vision.group.visible = false;
-    else vision.update(dt, player);
+    vision.update(dt, player);
     uiTimer += dt;
     if (uiTimer > .08) {
       const climb = mode === 'play' ? player.climbCandidate() : null;
       const item = mode === 'play' ? nearby() : null;
       const action = climb ? `${climb.collider.id}によじ登る` : item ? `${item.name}を調べる` : '';
-      ui.update(player, stealth, npcs, fps, camera.actualDistance, cursor.locked, action, vision.enabled); uiTimer = 0;
+      ui.update(player, stealth, npcs, fps, camera.actualDistance, cursor.locked, action, vision.enabled); touch.sync(player.crouched); uiTimer = 0;
     }
-    renderer.render(scene, camera.camera);
+    vision.render(renderer, scene, camera.camera, mode !== 'intro');
   }
   // Read-only diagnostics for local browser verification; omitted from production.
   if (import.meta.env.DEV) Object.defineProperty(window, '__ZASHIKI__', { value: {
-    snapshot: () => ({ mode, time, player: { position: player.position.toArray(), grounded: player.grounded, crouched: player.crouched, height: player.height, climbing: player.climbing }, camera: { position: camera.camera.position.toArray(), distance: camera.actualDistance, yaw: camera.yaw }, stealth: { suspicion: stealth.suspicion, visible: stealth.visible, hidden: stealth.hidingName }, npcs: npcs.map(n => ({ name: n.definition.name, position: n.position.toArray(), label: n.label, activity: n.activity })), colliders: house.colliders.length, meshes: renderer.info.render.calls })
+    snapshot: () => ({ mode, time, player: { position: player.position.toArray(), grounded: player.grounded, speed: player.speed, crouched: player.crouched, height: player.height, climbing: player.climbing }, camera: { position: camera.camera.position.toArray(), distance: camera.actualDistance, yaw: camera.yaw, pitch: camera.pitch }, input: { movement: input.movement(), running: input.down('ShiftLeft', 'ShiftRight') }, stealth: { suspicion: stealth.suspicion, visible: stealth.visible, hidden: stealth.hidingName }, npcs: npcs.map(n => ({ name: n.definition.name, position: n.position.toArray(), label: n.label, activity: n.activity })), colliders: house.colliders.length, meshes: renderer.info.render.calls })
   } });
   requestAnimationFrame(frame);
 }

@@ -49,7 +49,7 @@ test('脱衣所と浴室の仕切りは視界と身体を遮り、開いた戸�
   expect(physics.segment(new Vector3(2.7, 1.4, -4), new Vector3(3.6, 1.4, -4))).not.toBeNull();
   expect(physics.segment(new Vector3(2.7, 1.4, -2.7), new Vector3(3.6, 1.4, -2.7))).toBeNull();
   const player = new PlayerController(physics, new Vector3(2.7, .026, -2.7));
-  const input = { down: (...keys: string[]) => keys.includes('KeyD'), take: () => false } as unknown as Input;
+  const input = { movement: () => ({ x: 1, z: 0 }), down: (...keys: string[]) => keys.includes('KeyD'), take: () => false } as unknown as Input;
   for (let i = 0; i < 240; i++) player.update(1 / 120, input, 0);
   expect(player.position.x).toBeGreaterThan(3.4); expect(physics.clear(player.position, .019, .1)).toBe(true);
   // Use the same eye camera for visibility: the opaque partition blocks this subject.

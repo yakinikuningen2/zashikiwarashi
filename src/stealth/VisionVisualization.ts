@@ -1,123 +1,117 @@
-import * as T from 'three';
+﻿import * as T from 'three';
 import type { PlayerState } from '../core/types';
 import type { NpcController } from '../npc/NpcController';
-import { PhysicsWorld } from '../physics/PhysicsWorld';
+import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { createNpcCamera, updateNpcCamera } from '../npc/vision';
 import { visibility } from './StealthSystem';
 
-const COLUMNS = 48, ROWS = 26, VERTICES = (COLUMNS + 1) * (ROWS + 1);
-const MAX_SURFACE_EDGE = .65;
-export function traceVisionSurface(camera: T.PerspectiveCamera, physics: PhysicsWorld, x: number, y: number) {
-  const farPoint = new T.Vector3(x, y, 1).unproject(camera);
-  const hit = physics.segment(camera.position, farPoint);
-  const point = hit === null ? farPoint : camera.position.clone().lerp(farPoint, hit);
-  // Move toward the eye to keep the overlay above the actual surface.
-  if (hit !== null) point.addScaledVector(camera.position.clone().sub(point).normalize(), .006);
-  return { point, hit: hit !== null };
-}
-
-interface VisionMesh {
+interface VisionView {
   camera: T.PerspectiveCamera;
-  surface: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
-  outline: T.LineSegments<T.BufferGeometry, T.LineBasicMaterial>;
-  positions: Float32Array;
-  indices: Uint32Array;
-  edgePositions: Float32Array;
-  hits: Uint8Array;
+  target: T.WebGLRenderTarget;
+  projection: T.Matrix4;
+  color: T.Color;
 }
 
-/** Draw only the first visible surfaces in the real detection frustum. */
+/** Project a soft visibility mask onto actual surfaces, with GPU depth occlusion. */
 export class VisionVisualization {
-  readonly group = new T.Group();
   enabled = true;
-  private nextRow = 0;
-  private meshes: VisionMesh[];
-  constructor(private physics: PhysicsWorld, private npcs: NpcController[]) {
-    this.group.name = '人間の視界範囲';
-    this.meshes = npcs.map(npc => {
-      const positions = new Float32Array(VERTICES * 3), indices = new Uint32Array(COLUMNS * ROWS * 6);
-      const geometry = new T.BufferGeometry();
-      geometry.setAttribute('position', new T.BufferAttribute(positions, 3).setUsage(T.DynamicDrawUsage));
-      geometry.setIndex(new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage)); geometry.setDrawRange(0, 0);
-      const surface = new T.Mesh(geometry, new T.MeshBasicMaterial({ color: 0xecc66f, transparent: true, opacity: .24, depthWrite: false, side: T.DoubleSide }));
-      surface.name = `${npc.definition.name}の可視範囲`; surface.frustumCulled = false; surface.renderOrder = 1;
-      const edgePositions = new Float32Array((COLUMNS * 2 + ROWS * 2 + 8) * 6);
-      const edgeGeometry = new T.BufferGeometry(); edgeGeometry.setAttribute('position', new T.BufferAttribute(edgePositions, 3).setUsage(T.DynamicDrawUsage)); edgeGeometry.setDrawRange(0, 0);
-      const outline = new T.LineSegments(edgeGeometry, new T.LineBasicMaterial({ color: 0xecc66f, transparent: true, opacity: .4, depthWrite: false }));
-      outline.frustumCulled = false; this.group.add(surface, outline);
-      return { camera: createNpcCamera(), surface, outline, positions, indices, edgePositions, hits: new Uint8Array(VERTICES) };
+  readonly views: VisionView[];
+  private active = { value: 0 };
+  private depthMaterial = new T.MeshDepthMaterial({ side: T.DoubleSide });
+  private uniforms: Record<string, T.IUniform>;
+  constructor(private physics: PhysicsWorld, private npcs: NpcController[], stage: T.Group, resolution = 512) {
+    this.depthMaterial.colorWrite = false;
+    this.views = npcs.map(() => {
+      const target = new T.WebGLRenderTarget(resolution, resolution, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true });
+      target.depthTexture = new T.DepthTexture(resolution, resolution, T.UnsignedIntType);
+      target.depthTexture.minFilter = T.NearestFilter; target.depthTexture.magFilter = T.NearestFilter;
+      const camera = createNpcCamera(); camera.layers.set(1);
+      return { camera, target, projection: new T.Matrix4(), color: new T.Color(0xecc66f) };
     });
+    this.uniforms = { visionEnabled: this.active, visionTexel: { value: 1 / resolution } };
+    this.views.forEach((view, i) => {
+      this.uniforms[`visionDepth${i}`] = { value: view.target.depthTexture };
+      this.uniforms[`visionProjection${i}`] = { value: view.projection };
+      this.uniforms[`visionColor${i}`] = { value: view.color };
+    });
+    const materials = new Set<T.Material>();
+    stage.traverse(object => {
+      if (!(object instanceof T.Mesh)) return;
+      object.layers.enable(1); // Only the static household occludes vision; no extra camera window.
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+    });
+    for (const material of materials) this.patch(material);
   }
-  toggle() { this.enabled = !this.enabled; this.group.visible = this.enabled; this.invalidate(); }
-  invalidate() { this.nextRow = 0; }
-  update(_dt: number, player: PlayerState) {
-    this.group.visible = this.enabled;
-    if (!this.enabled) return;
-    if (this.nextRow === 0) this.npcs.forEach((npc, i) => updateNpcCamera(this.meshes[i]!.camera, npc.eye, npc.viewYaw, npc.viewPitch));
-    // Spread the surface probes over frames so enabling the overlay doesn't stall movement.
-    const start = performance.now(); let rows = 0;
-    do {
-      const row = this.nextRow;
-      this.meshes.forEach(mesh => this.sampleRows(mesh, row, row + 1));
-      this.nextRow++; rows++;
-    } while (this.nextRow <= ROWS && rows < 4 && performance.now() - start < 6);
-    if (this.nextRow > ROWS) { this.meshes.forEach(mesh => this.buildGeometry(mesh)); this.nextRow = 0; }
-    this.updateColors(player);
-  }
-  refresh(player: PlayerState) {
-    this.group.visible = this.enabled;
+  toggle() { this.enabled = !this.enabled; this.invalidate(); }
+  invalidate() { this.active.value = 0; }
+  update(dt: number, player: PlayerState) {
     if (!this.enabled) return;
     this.npcs.forEach((npc, i) => {
-      const mesh = this.meshes[i]!;
-      updateNpcCamera(mesh.camera, npc.eye, npc.viewYaw, npc.viewPitch);
-      this.sampleRows(mesh, 0, ROWS + 1); this.buildGeometry(mesh);
-    });
-    this.nextRow = 0; this.updateColors(player);
-  }
-  private updateColors(player: PlayerState) {
-    this.npcs.forEach((npc, i) => {
-      const mesh = this.meshes[i]!;
+      const view = this.views[i]!;
+      // Update both depth and projection every frame: no staggered ray-grid snapshots.
+      updateNpcCamera(view.camera, npc.eye, npc.viewYaw, npc.viewPitch);
+      view.projection.multiplyMatrices(view.camera.projectionMatrix, view.camera.matrixWorldInverse);
       const seen = visibility(npc.eye, npc.viewYaw, player, this.physics, npc.viewPitch) > 0;
-      mesh.surface.material.color.setHex(seen ? 0xe88066 : 0xecc66f);
-      mesh.outline.material.color.copy(mesh.surface.material.color);
+      view.color.lerp(new T.Color(seen ? 0xe88066 : 0xecc66f), dt > 0 ? 1 - Math.exp(-16 * dt) : 1);
     });
   }
-  private sampleRows(mesh: VisionMesh, start: number, end: number) {
-    const { positions, hits } = mesh;
-    for (let row = start; row < end; row++) for (let column = 0; column <= COLUMNS; column++) {
-      const sample = traceVisionSurface(mesh.camera, this.physics, column / COLUMNS * 2 - 1, 1 - row / ROWS * 2);
-      const index = row * (COLUMNS + 1) + column;
-      sample.point.toArray(positions, index * 3); hits[index] = Number(sample.hit);
+  render(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, show = true) {
+    this.active.value = Number(this.enabled && show);
+    if (this.active.value) {
+      const target = renderer.getRenderTarget(), override = scene.overrideMaterial;
+      const shadows = renderer.shadowMap.enabled;
+      try {
+        renderer.shadowMap.enabled = false; scene.overrideMaterial = this.depthMaterial;
+        for (const view of this.views) { renderer.setRenderTarget(view.target); renderer.clear(); renderer.render(scene, view.camera); }
+      } finally {
+        scene.overrideMaterial = override; renderer.shadowMap.enabled = shadows; renderer.setRenderTarget(target);
+      }
     }
+    renderer.render(scene, camera);
   }
-  private buildGeometry(mesh: VisionMesh) {
-    const { positions, indices, hits } = mesh;
-    let count = 0;
-    const distance = (a: number, b: number) => Math.hypot(positions[a * 3]! - positions[b * 3]!, positions[a * 3 + 1]! - positions[b * 3 + 1]!, positions[a * 3 + 2]! - positions[b * 3 + 2]!);
-    const triangle = (a: number, b: number, c: number) => {
-      if (!hits[a] || !hits[b] || !hits[c]) return;
-      // Don't bridge separate objects or fill the empty shadow behind furniture.
-      if (distance(a, b) > MAX_SURFACE_EDGE || distance(b, c) > MAX_SURFACE_EDGE || distance(c, a) > MAX_SURFACE_EDGE) return;
-      indices[count++] = a; indices[count++] = b; indices[count++] = c;
+  private patch(material: T.Material) {
+    const previous = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      previous.call(material, shader, renderer); Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = `varying vec3 vVisionWorld;\n${shader.vertexShader}`.replace('#include <project_vertex>', `
+        vec4 visionLocal = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          visionLocal = instanceMatrix * visionLocal;
+        #endif
+        vVisionWorld = (modelMatrix * visionLocal).xyz;
+        #include <project_vertex>`);
+      const declarations = this.views.map((_, i) => `uniform sampler2D visionDepth${i}; uniform mat4 visionProjection${i}; uniform vec3 visionColor${i};`).join('\n');
+      const blends = this.views.map((_, i) => `
+        float mask${i} = visionMask(visionDepth${i}, visionProjection${i});
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(visionColor${i}, 1.0)).rgb, mask${i} * 0.22);`).join('\n');
+      shader.fragmentShader = `varying vec3 vVisionWorld;
+        uniform float visionEnabled; uniform float visionTexel;
+        ${declarations}
+        float visionMask(sampler2D depthMap, mat4 projection) {
+          vec4 clip = projection * vec4(vVisionWorld, 1.0);
+          if (clip.w <= 0.0) return 0.0;
+          vec3 p = clip.xyz / clip.w * 0.5 + 0.5;
+          if (p.z < 0.0 || p.z > 1.0 || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 0.0;
+          float light = 0.0;
+          // Receiver-plane correction keeps sloping floors smooth even with a small mobile depth map.
+          vec3 dx = dFdx(p), dy = dFdy(p);
+          float determinant = dx.x * dy.y - dx.y * dy.x;
+          vec2 gradient = abs(determinant) > 1e-10 ? vec2(dx.z * dy.y - dy.z * dx.y, dx.x * dy.z - dy.x * dx.z) / determinant : vec2(0.0);
+          vec2 texelPosition = p.xy / visionTexel - 0.5;
+          vec2 base = floor(texelPosition), blend = smoothstep(vec2(0.0), vec2(1.0), fract(texelPosition));
+          for (int y = 0; y <= 1; y++) for (int x = 0; x <= 1; x++) {
+            vec2 sampleUv = (base + vec2(float(x), float(y)) + 0.5) * visionTexel;
+            float closest = texture2D(depthMap, sampleUv).r;
+            float receiver = p.z + dot(gradient, sampleUv - p.xy) - 0.000015;
+            vec2 weight = mix(vec2(1.0) - blend, blend, vec2(float(x), float(y)));
+            light += step(receiver, closest) * weight.x * weight.y;
+          }
+          float edge = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
+          return light * smoothstep(0.0, 0.015, edge);
+        }
+        ${shader.fragmentShader}`.replace('#include <dithering_fragment>', `if (visionEnabled > 0.5) { ${blends} }\n#include <dithering_fragment>`);
     };
-    for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLUMNS; col++) {
-      const a = row * (COLUMNS + 1) + col, b = a + 1, c = a + COLUMNS + 1, d = c + 1;
-      triangle(a, c, b); triangle(b, c, d);
-    }
-    mesh.surface.geometry.setDrawRange(0, count); mesh.surface.geometry.getAttribute('position').needsUpdate = true; mesh.surface.geometry.getIndex()!.needsUpdate = true;
-    let edgeCount = 0;
-    const edge = (a: T.Vector3, b: T.Vector3) => { a.toArray(mesh.edgePositions, edgeCount); b.toArray(mesh.edgePositions, edgeCount + 3); edgeCount += 6; };
-    const read = (index: number) => new T.Vector3().fromArray(positions, index * 3);
-    const boundary: number[] = [];
-    for (let c = 0; c <= COLUMNS; c++) boundary.push(c);
-    for (let r = 1; r <= ROWS; r++) boundary.push(r * (COLUMNS + 1) + COLUMNS);
-    for (let c = COLUMNS - 1; c >= 0; c--) boundary.push(ROWS * (COLUMNS + 1) + c);
-    for (let r = ROWS - 1; r > 0; r--) boundary.push(r * (COLUMNS + 1));
-    for (let i = 0; i < boundary.length; i++) {
-      const a = boundary[i]!, b = boundary[(i + 1) % boundary.length]!;
-      if (distance(a, b) < MAX_SURFACE_EDGE) edge(read(a), read(b));
-    }
-    for (const index of [0, COLUMNS, ROWS * (COLUMNS + 1), VERTICES - 1]) edge(mesh.camera.position, read(index));
-    mesh.outline.geometry.setDrawRange(0, edgeCount / 3); mesh.outline.geometry.getAttribute('position').needsUpdate = true;
+    material.customProgramCacheKey = () => `smooth-vision-v1-${this.views.length}`;
+    material.needsUpdate = true;
   }
 }

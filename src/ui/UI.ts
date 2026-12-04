@@ -33,8 +33,11 @@ export class UI {
     root.insertAdjacentHTML('beforeend', `
       <div id="room-name" class="room-name" aria-label="現在の部屋"></div>
       <nav class="quick-controls" aria-label="ゲーム操作">
+        <button id="mobile-menu" class="icon-button mobile-only" aria-label="表示と操作のメニュー" aria-expanded="false" aria-controls="extra-controls"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        <div id="extra-controls" class="extra-controls">
         <button id="test-toggle" class="test-button" title="ゲージ停止モード (G)" aria-label="発見ゲージを停止" aria-pressed="false">G 検証</button>
-        <button id="vision-toggle" class="icon-button" title="視界範囲の表示・非表示 (V)" aria-label="人間の視界範囲を非表示" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button id="vision-toggle" class="icon-button" title="視界範囲の表示・非表示 (V)" aria-label="人間の視界範囲を非表示" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="mobile-only">視界範囲</span></button>
+        <button id="map-toggle" class="mobile-only" aria-pressed="false">地図</button><button id="help-button" class="mobile-only">操作方法</button></div>
         <button id="cursor-toggle" class="icon-button" title="カーソル切り替え (Tab)" aria-label="カーソルを表示">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v16l4-4 3 6 3-1-3-6h6Z"/></svg>
         </button>
@@ -61,6 +64,21 @@ export class UI {
     this.showStart();
     const controls = root.querySelector<HTMLElement>('.controls')!;
     new ResizeObserver(() => root.style.setProperty('--controls-height', `${controls.getBoundingClientRect().height}px`)).observe(controls);
+    const menu = get('mobile-menu');
+    const closeMenu = () => { root.dataset.options = 'closed'; menu.setAttribute('aria-expanded', 'false'); };
+    menu.addEventListener('click', () => {
+      const open = root.dataset.options !== 'open'; root.dataset.options = open ? 'open' : 'closed'; menu.setAttribute('aria-expanded', String(open));
+    });
+    get('map-toggle').addEventListener('click', event => {
+      const open = root.dataset.map !== 'open'; root.dataset.map = open ? 'open' : 'closed';
+      (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(open)); closeMenu();
+    });
+    get('help-button').addEventListener('click', () => {
+      closeMenu(); this.onPause();
+      const help = document.createElement('div'); help.className = 'mobile-pause-help';
+      help.innerHTML = '<p>左スティック：移動<br>画面ドラッグ：視点<br>ジャンプ・調べる／登る：タップ<br>走る：押している間<br>しゃがむ／立つ：タップで切り替え</p>';
+      this.overlay.querySelector('.menu')?.append(help);
+    });
     get('pause-button').addEventListener('click', () => this.onPause());
     this.cursorButton.addEventListener('click', () => this.onCursor());
     this.visionButton.addEventListener('click', () => this.onVisionToggle());
@@ -68,13 +86,13 @@ export class UI {
   }
   showStart() {
     this.overlay.closest<HTMLElement>('#app')!.dataset.screen = 'start';
-    this.overlay.innerHTML = `<section class="menu start-menu" aria-label="スタート画面"><p class="start-subtitle">座敷童子</p><h1>座敷のこびと</h1><button class="primary" id="start">はじめる</button><details class="start-help"><summary>操作方法</summary><dl><dt>WASD</dt><dd>移動</dd><dt>マウス</dt><dd>視点</dd><dt>Space</dt><dd>ジャンプ</dd><dt>Shift</dt><dd>押している間、走る</dd><dt>C</dt><dd>押すたびに、しゃがむ／立つ</dd><dt>E</dt><dd>調べる・よじ登る</dd><dt>Tab</dt><dd>カーソルの表示・非表示</dd><dt>Esc</dt><dd>一時停止</dd><dt>V</dt><dd>人間の視界範囲を表示・非表示</dd><dt>G</dt><dd>発見ゲージの停止・再開</dd></dl></details></section>`;
+    this.overlay.innerHTML = `<section class="menu start-menu" aria-label="スタート画面"><p class="start-subtitle">座敷童子</p><h1>座敷のこびと</h1><button class="primary" id="start">はじめる</button><details class="start-help"><summary>操作方法</summary><dl class="keyboard-help"><dt>WASD</dt><dd>移動</dd><dt>マウス</dt><dd>視点</dd><dt>Space</dt><dd>ジャンプ</dd><dt>Shift</dt><dd>押している間、走る</dd><dt>C</dt><dd>押すたびに、しゃがむ／立つ</dd><dt>E</dt><dd>調べる・よじ登る</dd><dt>Tab</dt><dd>カーソルの表示・非表示</dd><dt>Esc</dt><dd>一時停止</dd><dt>V</dt><dd>人間の視界範囲を表示・非表示</dd><dt>G</dt><dd>発見ゲージの停止・再開</dd></dl><dl class="touch-help"><dt>左スティック</dt><dd>移動（傾ける量で速さを調整）</dd><dt>画面ドラッグ</dt><dd>視点を回す</dd><dt>ジャンプ</dt><dd>タップしてジャンプ</dd><dt>走る</dt><dd>押している間、走る</dd><dt>しゃがむ</dt><dd>タップでしゃがむ／立つ</dd><dt>調べる・登る</dt><dd>近くを調べる・よじ登る</dd><dt>右上のボタン</dt><dd>一時停止・視界表示・ゲージ停止</dd></dl></details></section>`;
     this.overlay.hidden = false;
     this.overlay.querySelector('#start')?.addEventListener('click', () => this.onStart());
     this.overlay.querySelector('.start-menu')?.insertAdjacentHTML('beforeend', `<label class="start-test"><input id="start-test" type="checkbox" ${this.detectionPaused ? 'checked' : ''}> 発見ゲージを増やさない（開発用）</label>`);
     this.overlay.querySelector<HTMLInputElement>('#start-test')?.addEventListener('change', event => this.onDetectionChange((event.currentTarget as HTMLInputElement).checked));
   }
-  hideOverlay() { this.overlay.hidden = true; this.overlay.closest<HTMLElement>('#app')!.dataset.screen = 'play'; }
+  hideOverlay() { this.overlay.closest<HTMLElement>('#app')!.dataset.options = 'closed'; this.overlay.closest<HTMLElement>('#app')!.querySelector('#mobile-menu')?.setAttribute('aria-expanded', 'false'); this.overlay.hidden = true; this.overlay.closest<HTMLElement>('#app')!.dataset.screen = 'play'; }
   showPause() {
     this.overlay.innerHTML = `<section class="menu"><button class="primary" id="resume">再開</button><button class="secondary" id="restart">最初から</button><button class="secondary" id="title">タイトルへ</button></section>`;
     this.overlay.hidden = false;
@@ -102,7 +120,7 @@ export class UI {
     this.room.textContent = currentRoom?.name ?? '';
     this.map.draw(player, npcs, currentRoom?.id ?? '');
     this.action.hidden = !action;
-    this.action.textContent = action ? `E　${action}` : '';
+    this.action.textContent = action ? `${this.overlay.closest<HTMLElement>('#app')!.dataset.input === 'touch' ? '調べる・登る：' : 'E　'}${action}` : '';
     this.hiding.hidden = !stealth.hidingName || stealth.visible || stealth.suspicion >= .015;
     this.crouchKey.classList.toggle('active', player.crouched);
     this.warningLabel.textContent = stealth.visible ? '見つかりそう！' : stealth.suspicion >= .015 ? '警戒中' : '発見メーター';

@@ -61,9 +61,8 @@ export class PlayerController implements PlayerState {
     }
     this.crouched = this.crouchRequested || (this.crouched && !this.physics.clear(this.position, RADIUS, STAND));
     this.height = this.crouched ? CROUCH : STAND;
-    const x = Number(input.down('KeyD')) - Number(input.down('KeyA'));
-    const z = Number(input.down('KeyS')) - Number(input.down('KeyW'));
-    const direction = new Vector3(x, 0, z).normalize().applyAxisAngle(new Vector3(0, 1, 0), cameraYaw);
+    const { x, z } = input.movement();
+    const direction = new Vector3(x, 0, z).applyAxisAngle(new Vector3(0, 1, 0), cameraYaw);
     const maxSpeed = this.crouched ? PLAYER.crouchSpeed : input.down('ShiftLeft', 'ShiftRight') ? PLAYER.runSpeed : PLAYER.walkSpeed;
     const blend = 1 - Math.exp(-(this.grounded ? 18 : 6) * dt);
     this.velocity.x = MathUtils.lerp(this.velocity.x, direction.x * maxSpeed, blend);

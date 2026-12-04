@@ -41,3 +41,33 @@ describe('カーソルと入力', () => {
     send('keydown', 'KeyC'); expect(input.take('KeyC')).toBe(true);
   });
 });
+
+describe('タッチとキーボードの共通入力', () => {
+  test('スティックの傾きを保ち、斜めと複合入力で速くなりすぎない', () => {
+    const { canvas } = environment(); const events = new EventTarget(); vi.stubGlobal('window', events);
+    const input = new Input(canvas as unknown as HTMLCanvasElement);
+    input.setMovement(.25, -.5); expect(input.movement()).toEqual({ x: .25, z: -.5 });
+    input.setMovement(1, 1); expect(Math.hypot(...Object.values(input.movement()))).toBeCloseTo(1);
+    events.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyW', repeat: false }));
+    input.setMovement(1, -1); expect(Math.hypot(...Object.values(input.movement()))).toBeCloseTo(1);
+  });
+  test('タッチの走る解除でキーボードのShiftを解除せず、アクションは一度だけ消費する', () => {
+    const { canvas } = environment(); const events = new EventTarget(); vi.stubGlobal('window', events);
+    const input = new Input(canvas as unknown as HTMLCanvasElement);
+    events.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ShiftLeft', repeat: false }));
+    input.hold('ShiftLeft', true); input.hold('ShiftLeft', false); expect(input.down('ShiftLeft')).toBe(true);
+    input.press('Space'); expect(input.take('Space')).toBe(true); expect(input.take('Space')).toBe(false);
+    input.look(12, -9); expect(input.mouse()).toEqual({ x: 12, y: -9 }); expect(input.mouse()).toEqual({ x: 0, y: 0 });
+  });
+  test('タッチ中断とフォーカス喪失で移動・走行・未消費アクションを解除する', () => {
+    const { canvas } = environment(); const events = new EventTarget(); vi.stubGlobal('window', events);
+    const input = new Input(canvas as unknown as HTMLCanvasElement); const reset = vi.fn(); input.onReset(reset);
+    for (const type of ['pointercancel', 'blur']) {
+      input.setMovement(1, 0); input.hold('ShiftLeft', true); input.press('KeyE'); input.look(20, 20);
+      events.dispatchEvent(new Event(type));
+      expect(input.movement()).toEqual({ x: 0, z: 0 }); expect(input.down('ShiftLeft')).toBe(false);
+      expect(input.take('KeyE')).toBe(false); expect(input.mouse()).toEqual({ x: 0, y: 0 });
+    }
+    expect(reset).toHaveBeenCalledTimes(2);
+  });
+});

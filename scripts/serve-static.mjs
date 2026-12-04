@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { networkInterfaces } from 'node:os';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, sep, extname } from 'node:path';
@@ -16,4 +17,10 @@ const server = createServer(async (request, response) => {
     response.end(await readFile(path));
   } catch { response.writeHead(404).end('Not found'); }
 });
-server.listen(5501, '127.0.0.1', () => console.log(`Static game: http://127.0.0.1:5501/ (PID ${process.pid})`));
+const lan = process.argv.includes('--lan');
+server.listen(5501, lan ? '0.0.0.0' : '127.0.0.1', () => {
+  console.log('PC: http://127.0.0.1:5501/');
+  if (lan) for (const addresses of Object.values(networkInterfaces())) for (const address of addresses ?? []) {
+    if (address.family === 'IPv4' && !address.internal) console.log('スマホ（同じWi-Fi）: http://' + address.address + ':5501/');
+  }
+});

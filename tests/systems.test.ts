@@ -14,7 +14,7 @@ const box = (id: string, min: Vector3, max: Vector3): Collider => ({ id, box: ne
 const floor = box('床', v(-10, -.2, -10), v(10, 0, 10));
 function fakeInput() {
   const held = new Set<string>(), pressed = new Set<string>();
-  return { held, pressed, down: (...keys: string[]) => keys.some(k => held.has(k)), take: (key: string) => { const was = pressed.has(key); pressed.delete(key); return was; } };
+  return { held, pressed, movement: () => { const x = Number(held.has('KeyD')) - Number(held.has('KeyA')), z = Number(held.has('KeyS')) - Number(held.has('KeyW')); const scale = Math.max(1, Math.hypot(x, z)); return { x: x / scale, z: z / scale }; }, down: (...keys: string[]) => keys.some(k => held.has(k)), take: (key: string) => { const was = pressed.has(key); pressed.delete(key); return was; } };
 }
 const state = (position: Vector3): PlayerState => ({ position, height: PLAYER.height, crouched: false, grounded: true, speed: 0, yaw: 0, climbing: false });
 describe('衝突とアクション', () => {
