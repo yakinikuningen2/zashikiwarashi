@@ -20,7 +20,7 @@ export class CourseMechanics {
   constructor(world:StageData,readonly definition:MechanicCourse){
     for(const d of definition.platforms){
       const root=new T.Group();root.name=d.id;world.group.add(root);const hazardous=d.kind==='spinner'||d.kind==='pendulum'||d.kind==='gate';const parts:Part[]=[];
-      const part=(size:T.Vector3,y:number,color:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),new T.MeshStandardMaterial({color,roughness:.65}));mesh.position.y=y;mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);const volume=new OrientedBoxVolume(size.clone().multiplyScalar(.5));const collider:Collider={id:d.id,box:new T.Box3(),camera:true,occluder:true,climbable:false,shape:mesh,volume,sensor:hazardous};parts.push({mesh,volume,collider,size});world.colliders.push(collider);};
+      const part=(size:T.Vector3,y:number,color:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),new T.MeshStandardMaterial({color,roughness:.65}));mesh.position.y=y;mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);const volume=new OrientedBoxVolume(size.clone().multiplyScalar(.5));const collider:Collider={id:d.id,box:new T.Box3(),camera:true,occluder:true,climbable:false,shape:mesh,volume};parts.push({mesh,volume,collider,size});world.colliders.push(collider);};
       if(d.kind==='pendulum'){const length=d.size[1];part(new T.Vector3(d.size[0],length,d.size[2]),-length/2,0x725c52);part(new T.Vector3(.09,.09,.09),-length,0xb16d59);}
       else{part(vec(d.size),0,d.color??(hazardous?0xb16d59:d.kind==='ice'?0x9bbdc4:d.kind==='spring'?0x9c6956:0x718c87));}
       let outline:T.LineSegments|null=null;
@@ -60,11 +60,39 @@ export class CourseMechanics {
       const d=support.definition;if(d.kind==='conveyor'&&d.velocity)physics.move(p.position,vec(d.velocity).multiplyScalar(dt),p.radius,p.height);
     }
     for(const wind of this.definition.winds??[])if(wind.bounds.containsPoint(p.position))physics.move(p.position,wind.velocity.clone().multiplyScalar(dt*(1+.12*Math.sin(this.time*2))),p.radius,p.height);
+    this.resolveObstacleContacts(p,physics);
     physics.refitRayIndex();
   }
+  /** Resolve solids swept into the body before player movement; contact never resets a run. */
+  private resolveObstacleContacts(p:PlayerController,physics:PhysicsWorld){
+    for(let pass=0;pass<4;pass++){
+      let moved=false;
+      for(const actor of this.actors){
+        if(!actor.active||!['spinner','pendulum','gate'].includes(actor.definition.kind))continue;
+        for(const part of actor.parts){
+          const body=physics.bounds(p.position,p.radius,p.height);
+          if(!part.volume.overlapsBox(body))continue;
+          const candidates:T.Vector3[]=[];
+          for(const axis of ['x','z']as const)for(const sign of [-1,1]){
+            const amount=part.volume.separationAlong(body,axis,sign);
+            if(Math.abs(amount)>1e-8){const delta=new T.Vector3();delta[axis]=amount;candidates.push(delta);}
+          }
+          // A surface just beneath the feet may lift the body, rather than pushing it sideways.
+          const top=part.volume.supportAt(p.position,p.radius);
+          if(Number.isFinite(top)&&top>=p.position.y&&top-p.position.y<.025)candidates.push(new T.Vector3(0,top-p.position.y+.00001,0));
+          candidates.sort((a,b)=>a.lengthSq()-b.lengthSq());
+          for(const delta of candidates){
+            const next=p.position.clone();physics.move(next,delta,p.radius,p.height,part.collider);
+            if(part.volume.overlapsBox(physics.bounds(next,p.radius,p.height))||!physics.clear(next,p.radius,p.height))continue;
+            p.position.copy(next);moved=true;break;
+          }
+        }
+      }
+      if(!moved)break;
+    }
+  }
   afterStep(p:PlayerController){
-    if(this.actors.some(a=>a.active&&a.parts.some(part=>part.collider.sensor&&part.volume.overlapsBox(new T.Box3(new T.Vector3(p.position.x-p.radius,p.position.y+.00001,p.position.z-p.radius),new T.Vector3(p.position.x+p.radius,p.position.y+p.height-.00001,p.position.z+p.radius))))))return true;
-    const support=this.support(p);if(support?.hot)return true;if(support?.definition.kind==='spring'&&this.springCooldown===0){this.springCooldown=.6;p.launch(support.definition.springSpeed??1.65);}return false;
+    const support=this.support(p);if(support?.definition.kind==='spring'&&this.springCooldown===0){this.springCooldown=.6;p.launch(support.definition.springSpeed??1.65);}
   }
   area(position:T.Vector3,checkpoint?:number){const ordered=this.definition.areas.some(a=>a.afterCheckpoint!==undefined);if(ordered)return this.definition.areas.find(a=>a.afterCheckpoint===checkpoint)??null;return this.definition.areas.find(a=>a.bounds.containsPoint(position))??null;}
   snapshot(){return{time:this.time,platforms:this.actors.map(a=>({id:a.definition.id,kind:a.definition.kind,active:a.active,position:a.root.position.toArray(),rotation:a.root.rotation.toArray().slice(0,3),age:a.age,cooldown:a.cooldown,clock:a.clock,hot:a.hot}))};}

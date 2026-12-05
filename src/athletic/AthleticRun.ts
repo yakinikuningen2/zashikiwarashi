@@ -2,17 +2,17 @@
 import type{CourseEntry,CourseStage,CourseResult,RunPlayer}from './types';
 import {rankForTime}from './types';import{AthleticRecords}from'./AthleticRecords';import{GhostRecorder}from'./Ghost';
 export class AthleticRun {
-  lastReturn:'fall'|'seen'|'manual'|'hazard'|null=null;
+  lastReturn:'fall'|'seen'|'manual'|null=null;
   elapsed=0;falls=0;checkpoint=-1;collected=new Set<string>();result:CourseResult|null=null;readonly recording=new GhostRecorder();
   private grace=0;
   onMessage=(_text:string)=>{};onRespawn=(_position:T.Vector3,_yaw:number)=>{};
   constructor(readonly entry:CourseEntry,readonly stage:CourseStage,private records:AthleticRecords){}
-  returnToCheckpoint(p:RunPlayer,reason:'fall'|'seen'|'manual'|'hazard'='manual'){
+  returnToCheckpoint(p:RunPlayer,reason:'fall'|'seen'|'manual'='manual'){
     if(this.result)return;
     this.lastReturn=reason;if(reason==='fall')this.falls++;
     this.grace=.25;const point=this.stage.checkpoints[this.checkpoint],at=point?.position??this.stage.world.spawn;
     this.onRespawn(at.clone(),point?.yaw??this.stage.spawnYaw);this.recording.record(this.elapsed,p,true);
-    this.onMessage(reason==='hazard'?'障害物に触れました。安全な場所から再開':reason==='seen'?'見つかりました。安全な場所から再開':reason==='manual'?(point?'チェックポイントへ戻りました':'スタート地点へ戻りました'):point?'チェックポイントから再開':'スタートから再開');
+    this.onMessage(reason==='seen'?'見つかりました。安全な場所から再開':reason==='manual'?(point?'チェックポイントへ戻りました':'スタート地点へ戻りました'):point?'チェックポイントから再開':'スタートから再開');
   }
   get frozen(){return this.grace>0;}
   advance(dt:number,p:RunPlayer){

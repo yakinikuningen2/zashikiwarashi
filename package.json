@@ -29,7 +29,9 @@
     "test:athletic-ui": "node scripts/check-athletic-ui.mjs",
     "test:athletic-new-stages": "node scripts/check-athletic-new-stages.mjs",
     "test:grand-trial": "node scripts/check-expanded-final.mjs",
-    "test:house-trial": "node scripts/check-house-trial.mjs"
+    "test:house-trial": "node scripts/check-house-trial.mjs",
+    "test:athletic-solids": "node scripts/check-athletic-solids.mjs",
+    "test:athletic-static": "node scripts/check-athletic-static.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"

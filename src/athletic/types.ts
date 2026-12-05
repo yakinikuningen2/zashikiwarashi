@@ -10,7 +10,7 @@ export interface CourseStage {
   checkpoints:CourseCheckpoint[];collectibles:CourseCollectible[];
   fallY:number;hazards?:readonly Box3[];rankTimes:{S:number;A:number;B:number};stealthEnabled:boolean;
 }
-export interface CourseEntry {difficulty?:string;revision?:number;id:string;number:number;title:string;stars:number;unlockAfter?:string;build?:()=>CourseStage}
+export interface CourseEntry {difficulty?:string;revision?:number;id:string;number:number;title:string;stars:number;build?:()=>CourseStage}
 /** time in seconds; position in metres. Bit flags: crouch, grounded, climb, discontinuity. */
 export type GhostFrame=[number,number,number,number,number,number];
 export interface GhostData {revision:number;frames:GhostFrame[]}
