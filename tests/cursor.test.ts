@@ -71,3 +71,25 @@ describe('タッチとキーボードの共通入力', () => {
     expect(reset).toHaveBeenCalledTimes(2);
   });
 });
+
+test('調べる画面の前後で押している方向は保持し、画面内で離したキーやフォーカス喪失は解除する', () => {
+  const {canvas}=environment(),events=new EventTarget();vi.stubGlobal('window',events);
+  const input=new Input(canvas as unknown as HTMLCanvasElement);
+  const send=(type:string,code:string)=>events.dispatchEvent(Object.assign(new Event(type),{code,repeat:false}));
+  send('keydown','KeyW');send('keydown','KeyE');input.reset(true);
+  expect(input.movement().z).toBe(-1);expect(input.take('KeyE')).toBe(false);
+  input.reset(true);expect(input.movement().z).toBe(-1);
+  send('keyup','KeyW');input.reset(true);expect(input.movement().z).toBe(0);
+  send('keydown','KeyD');events.dispatchEvent(new Event('blur'));input.reset(true);expect(input.movement().x).toBe(0);
+});
+
+test('非表示カーソルの通常マウス移動を受け付け、表示中は止めて切替時に古い移動を捨てる', () => {
+  const {canvas}=environment(),events=new EventTarget();vi.stubGlobal('window',events);
+  const input=new Input(canvas as unknown as HTMLCanvasElement);
+  const move=(x:number,y:number)=>events.dispatchEvent(Object.assign(new Event('mousemove'),{movementX:x,movementY:y}));
+  move(30,12);expect(input.mouse()).toEqual({x:0,y:0});
+  input.setMouseLook(true);move(30,-12);expect(input.mouse()).toEqual({x:30,y:-12});
+  move(20,10);input.setMouseLook(false);expect(input.mouse()).toEqual({x:0,y:0});
+  move(99,99);expect(input.mouse()).toEqual({x:0,y:0});
+  input.setMouseLook(true);move(-15,8);expect(input.mouse()).toEqual({x:-15,y:8});
+});

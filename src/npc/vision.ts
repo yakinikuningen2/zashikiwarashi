@@ -3,7 +3,7 @@ import { Euler, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 const ASPECT = 16 / 10;
 const HORIZONTAL_FOV = 92;
 export const VISION = {
-  range: 4.8,
+  range: 3.8,
   fov: HORIZONTAL_FOV,
   aspect: ASPECT,
   verticalFov: MathUtils.radToDeg(2 * Math.atan(Math.tan(MathUtils.degToRad(HORIZONTAL_FOV / 2)) / ASPECT)),

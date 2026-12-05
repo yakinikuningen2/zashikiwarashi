@@ -11,7 +11,7 @@ export class TouchControls {
   private lookPosition = { x: 0, y: 0 };
   private runPointers = new Set<number>();
   private captures = new Map<number, HTMLElement>();
-  private interaction = { code: 'KeyE', label: '調べる\n登る' };
+  private interaction = { code: 'KeyE', label: '調べる' };
   private enabled = false;
   private touchMode = window.matchMedia('(pointer: coarse)').matches;
   get active() { return this.touchMode; }
@@ -21,7 +21,7 @@ export class TouchControls {
     this.element.className = 'touch-controls';
     this.element.setAttribute('aria-label', 'タッチ操作');
     this.element.innerHTML = `<div class="touch-stick" role="group" aria-label="移動スティック"><span class="stick-cross"></span><span class="stick-thumb"></span></div>
-      <div class="touch-actions"><button type="button" data-action="run" aria-label="押している間走る" aria-pressed="false">走る</button><button type="button" data-action="crouch" aria-label="しゃがむ・立つを切り替え" aria-pressed="false">しゃがむ</button><button type="button" data-action="interact">調べる<br>登る</button><button type="button" data-action="jump" class="touch-jump">ジャンプ</button></div>`;
+      <div class="touch-actions"><button type="button" data-action="run" aria-label="押している間走る" aria-pressed="false">走る</button><button type="button" data-action="crouch" aria-label="しゃがむ・立つを切り替え" aria-pressed="false">しゃがむ</button><button type="button" data-action="interact">調べる</button><button type="button" data-action="climb">登る</button><button type="button" data-action="jump" class="touch-jump">ジャンプ</button></div>`;
     root.append(this.element);
     this.stick = this.element.querySelector<HTMLElement>('.touch-stick')!;
     this.thumb = this.element.querySelector<HTMLElement>('.stick-thumb')!;
@@ -63,13 +63,14 @@ export class TouchControls {
           case 'run': this.runPointers.add(event.pointerId); this.input.hold('ShiftLeft', true); button.setAttribute('aria-pressed', 'true'); break;
           case 'crouch': this.input.press('KeyC'); break;
           case 'interact': this.input.press(this.interaction.code); break;
+          case 'climb': this.input.press('KeyR'); break;
           case 'jump': this.input.press('Space'); break;
         }
       });
       // Retain semantic button activation for keyboard and assistive technology.
       button.addEventListener('click', event => {
         if (!this.enabled || event.detail !== 0) return;
-        const code = ({ crouch: 'KeyC', interact: this.interaction.code, jump: 'Space' } as Record<string, string>)[button.dataset.action ?? ''];
+        const code = ({ crouch: 'KeyC', interact: this.interaction.code, climb: 'KeyR', jump: 'Space' } as Record<string, string>)[button.dataset.action ?? ''];
         if (code) this.input.press(code);
       });
     });
@@ -86,7 +87,7 @@ export class TouchControls {
     if (!enabled) this.reset();
     this.element.hidden = !enabled || !this.touchMode;
   }
-  sync(crouched: boolean, interaction = { code: 'KeyE', label: '調べる\n登る' }) {
+  sync(crouched: boolean, interaction = { code: 'KeyE', label: '調べる' }) {
     this.interaction = interaction; this.element.querySelector<HTMLButtonElement>('[data-action=\"interact\"]')!.textContent = interaction.label;
     this.crouch.setAttribute('aria-pressed', String(crouched));
     this.crouch.textContent = crouched ? '立つ' : 'しゃがむ';

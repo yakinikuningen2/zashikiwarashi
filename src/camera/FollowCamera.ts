@@ -11,6 +11,8 @@ export class FollowCamera {
   actualDistance: number = PLAYER.cameraDistance;
   constructor(private physics: PhysicsWorld) {}
   rotate(x: number, y: number) { this.yaw -= x * .0026; this.pitch = MathUtils.clamp(this.pitch + y * .0022, -Math.PI / 2, Math.PI / 2); }
+  rotateKeys(horizontal: number, vertical: number, dt: number) { this.yaw -= horizontal * 1.9 * dt; this.pitch = MathUtils.clamp(this.pitch + vertical * 1.4 * dt, -Math.PI / 2, Math.PI / 2); }
+  recenter(playerYaw: number) { this.yaw = playerYaw - Math.PI; this.pitch = .28; }
   reset() { this.ready = false; this.yaw = 0; this.pitch = .28; }
   update(dt: number, player: PlayerState) {
     const aim = player.position.clone().add(new Vector3(0, player.height * .82, 0));

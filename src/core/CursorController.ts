@@ -22,6 +22,7 @@ export class CursorController {
     document.exitPointerLock();
   }
   async capture() {
+    if (this.locked) return;
     try { await this.canvas.requestPointerLock(); } catch { /* Camera dragging remains usable. */ }
     this.sync();
   }

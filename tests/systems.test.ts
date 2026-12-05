@@ -119,8 +119,8 @@ describe('視界とカメラ', () => {
 });
 describe('実際の住宅', () => {
   const house = createHouse(); const physics = new PhysicsWorld(house.colliders);
-  test('脱衣所を含む9空間と実寸のプレイヤー、住宅メッシュのバッチ化', () => {
-    expect(house.rooms.length).toBe(9); expect(house.group.children.length).toBeLessThan(90);
+  test('脱衣所・トイレを含む10空間と実寸のプレイヤー、住宅メッシュのバッチ化', () => {
+    expect(house.rooms.length).toBe(10); expect(house.group.children.length).toBeLessThan(90);
     expect(physics.clear(house.spawn, PLAYER.radius, PLAYER.height)).toBe(true);
     const p = new PlayerController(physics, house.spawn); p.grounded = true; p.render(1 / 60, 0); p.visual.group.updateMatrixWorld(true);
     const size = new Box3().setFromObject(p.visual.group).getSize(v()); expect(size.y).toBeCloseTo(.10, 4); expect(p.height).toBe(.10);

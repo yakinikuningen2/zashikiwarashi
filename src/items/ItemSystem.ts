@@ -18,7 +18,7 @@ export class ItemSystem {
     this.items = definitions.map(definition => {
       const mesh = createItemModel(definition.kind); mesh.name = definition.name; this.group.add(mesh);
       mesh.geometry.computeBoundingBox(); const size = mesh.geometry.boundingBox!.getSize(new T.Vector3());
-      const item: CarryItem = { definition, mesh, collider: { id: definition.name, box: new T.Box3(), camera: true, occluder: true, climbable: false, shape: mesh }, size, radius: Math.max(size.x, size.z) / 2 + .001, status: 'placed', locked: false, moved: false, version: 0, lastSafe: definition.spawn.clone() };
+      const item: CarryItem = { definition, mesh, collider: { id: definition.name, box: new T.Box3(), camera: true, occluder: true, climbable: false, shape: mesh, stepHeight: definition.kind === 'toy' ? .055 : undefined }, size, radius: Math.max(size.x, size.z) / 2 + .001, status: 'placed', locked: false, moved: false, version: 0, lastSafe: definition.spawn.clone() };
       return item;
     });
     this.reset();
@@ -64,7 +64,7 @@ export class ItemSystem {
     const hand = player.position.clone().add(new T.Vector3(0, player.height * .5, 0));
     for (const angle of [0, -.4, .4, -.8, .8]) for (const distance of [.075 + item.radius, .045 + item.radius]) {
       const at = player.position.clone().add(new T.Vector3(Math.sin(player.yaw + angle) * distance, 0, Math.cos(player.yaw + angle) * distance));
-      const point = this.support(item, at, player.position.y - .085, player.position.y + player.height * .6);
+      const point = this.support(item, at, player.position.y - .18, player.position.y + player.height * .6);
       if (!point || this.physics.segment(hand, point.clone().add(new T.Vector3(0, item.size.y / 2, 0))) !== null) continue;
       return point;
     }

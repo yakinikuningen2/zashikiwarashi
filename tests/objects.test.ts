@@ -24,6 +24,18 @@ test('家具に加えて床材、畳、取っ手、額縁、湯呑、鉢、植�
   const world = new PhysicsWorld(house.colliders);
   // The floor lamp and shoes used to have no collision despite their visible size.
   expect(world.clear(new Vector3(-4.7, .07, -.6), PLAYER.radius, PLAYER.height)).toBe(false);
-  expect(world.clear(new Vector3(-.25, .04, 4.6), PLAYER.radius, PLAYER.height)).toBe(false);
+  expect(world.clear(new Vector3(-.25, -.05, 6.25), PLAYER.radius, PLAYER.height)).toBe(false);
   expect(world.clear(new Vector3(-5.4, .05, 4.3), PLAYER.radius, PLAYER.height)).toBe(false);
+});
+
+test('バッチ化しても細い装飾が影を落とさない設定と、家具の影を区別して保つ', () => {
+  const objects = new Objects();
+  objects.box('床の模様', 0, 0, 0, 1, .001, .002, 0x888888, false);
+  objects.box('家具', 2, 0, 0, .5, .5, .5, 0x888888, true);
+  objects.optimize();
+  const casters = objects.group.children.filter(object => object.castShadow);
+  const decoration = objects.group.children.filter(object => !object.castShadow);
+  expect(casters).toHaveLength(1); expect(decoration).toHaveLength(1);
+  expect(new Box3().setFromObject(casters[0]!).min.x).toBeGreaterThan(1);
+  expect(new Box3().setFromObject(decoration[0]!).max.y).toBeCloseTo(.001);
 });

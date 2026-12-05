@@ -8,8 +8,12 @@ export const PLAYER = {
   crouchSpeed: .18,
   jumpSpeed: .90,
   gravity: 3.9,
-  stepHeight: .015,
+  stepHeight: .03,
   climbReach: .15,
   maxClimbHeight: .30,
+  climbDuration: .48,
+  airClimbDuration: .40,
+  climbInputBuffer: .18,
+  airClimbOverhang: .025,
   cameraDistance: .80,
 } as const;

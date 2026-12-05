@@ -11,7 +11,25 @@
     "test": "vitest run",
     "serve:phone": "node scripts/serve-static.mjs --lan",
     "test:mobile": "node scripts/check-mobile.mjs",
-    "test:tasks": "node scripts/check-tasks.mjs"
+    "test:tasks": "node scripts/check-tasks.mjs",
+    "test:title": "node scripts/check-title.mjs",
+    "test:locomotion": "node scripts/check-locomotion.mjs",
+    "test:keyboard": "node scripts/check-keyboard.mjs",
+    "test:athletics": "node scripts/check-athletics.mjs",
+    "test:camera": "node scripts/check-camera.mjs",
+    "test:entrance": "node scripts/check-entrance.mjs",
+    "test:vision": "node scripts/check-vision.mjs",
+    "test:npc-toy": "node scripts/check-npc-toy.mjs",
+    "test:vision-input": "node scripts/check-vision-input.mjs",
+    "test:npc-key-return": "node scripts/check-npc-key-return.mjs",
+    "test:activities": "node scripts/check-activities.mjs",
+    "test:diagonal-toilet": "node scripts/check-diagonal-toilet.mjs",
+    "test:athletic-mode": "node scripts/check-expanded-courses.mjs",
+    "test:athletic-advanced": "node scripts/check-expanded-collectibles.mjs",
+    "test:athletic-ui": "node scripts/check-athletic-ui.mjs",
+    "test:athletic-new-stages": "node scripts/check-athletic-new-stages.mjs",
+    "test:grand-trial": "node scripts/check-expanded-final.mjs",
+    "test:house-trial": "node scripts/check-house-trial.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"

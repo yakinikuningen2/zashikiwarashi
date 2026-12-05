@@ -27,7 +27,7 @@ try {
   await page.waitForFunction(() => !!window.__ZASHIKI__, null, { timeout: 30000 });
   assert.equal(await page.locator('#app').getAttribute('data-input'), 'touch');
   assert.equal(await page.locator('.touch-controls').isVisible(), false);
-  await page.locator('#start-test').check(); await page.locator('#start').tap();
+  await page.locator('#title-settings').click(); await page.locator('#start-test').check(); await page.locator('#title-settings-page [data-title-back]').click(); await page.locator('#start').tap();
   await page.waitForFunction(() => window.__ZASHIKI__.snapshot().mode === 'play');
   assert.equal(await page.locator('.controls').isVisible(), false);
   assert.equal(await page.locator('.house-map').isVisible(), false);
@@ -100,7 +100,7 @@ try {
     const { checkVisionPixels } = await import('/tests/browserVisionFixture.ts');
     return checkVisionPixels();
   });
-  console.log('GPU occlusion pixels:', JSON.stringify(gpu));
+  console.log('GPU occlusion pixels:', JSON.stringify({...gpu,row:undefined}));
   assert(gpu.baseFront.some((v, i) => Math.abs(v - gpu.tintedFront[i]) > 5), 'visible floor receives vision tint');
   assert(gpu.baseBehind.every((v, i) => Math.abs(v - gpu.tintedBehind[i]) <= 1), 'wall occludes tint behind it');
   assert.deepEqual(errors, []);
@@ -108,7 +108,7 @@ try {
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const pc = await desktop.newPage(); await pc.goto('http://127.0.0.1:5191/'); await pc.waitForFunction(() => !!window.__ZASHIKI__);
   assert.equal(await pc.locator('#mobile-menu').isVisible(), false);
-  await pc.locator('#start-test').check(); await pc.locator('#start').click(); await pc.keyboard.press('Escape');
+  await pc.locator('#title-settings').click(); await pc.locator('#start-test').check(); await pc.locator('#title-settings-page [data-title-back]').click(); await pc.locator('#start').click(); await pc.keyboard.press('Escape');
   if (await pc.locator('#resume').isVisible()) await pc.locator('#resume').click();
   const pcBefore = await pc.evaluate(() => window.__ZASHIKI__.snapshot().player.position);
   await pc.keyboard.down('d'); await delay(400); await pc.keyboard.up('d');

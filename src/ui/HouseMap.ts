@@ -10,7 +10,10 @@ export class HouseMap {
     this.context = context;
   }
   draw(player: PlayerController, npcs: NpcController[], currentRoom: string) {
-    const c = this.context, scale = 30, ox = 200, oz = 170;
+    const c = this.context;
+    const minX = Math.min(...this.stage.rooms.map(r => r.bounds.min.x)), maxX = Math.max(...this.stage.rooms.map(r => r.bounds.max.x));
+    const minZ = Math.min(...this.stage.rooms.map(r => r.bounds.min.z)), maxZ = Math.max(...this.stage.rooms.map(r => r.bounds.max.z));
+    const scale = Math.min(364 / (maxX - minX), 308 / (maxZ - minZ)), ox = 200 - (minX + maxX) * scale / 2, oz = 170 - (minZ + maxZ) * scale / 2;
     const x = (n: number) => ox + n * scale, z = (n: number) => oz + n * scale;
     c.clearRect(0, 0, 400, 340);
     c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -20,8 +23,8 @@ export class HouseMap {
       c.strokeStyle = '#d0c2a777'; c.lineWidth = 1.5;
       c.fillRect(x(b.min.x), z(b.min.z), (b.max.x - b.min.x) * scale, (b.max.z - b.min.z) * scale);
       c.strokeRect(x(b.min.x), z(b.min.z), (b.max.x - b.min.x) * scale, (b.max.z - b.min.z) * scale);
-      if (room.id === 'hall' || room.id === 'entry') continue;
-      c.font = `${room.id === 'closet' ? 20 : 26}px "Yu Gothic",sans-serif`;
+      if (room.id === 'hall') continue;
+      c.font = `${room.id === 'entry' || room.id === 'toilet' ? 18 : room.id === 'closet' ? 20 : 26}px "Yu Gothic",sans-serif`;
       c.fillStyle = room.id === currentRoom ? '#f1e8cb' : '#c2c5b0';
       c.fillText(room.id === 'closet' ? '押入' : room.name, x((b.min.x + b.max.x) / 2), z((b.min.z + b.max.z) / 2));
     }

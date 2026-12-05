@@ -1,5 +1,6 @@
 import type { Box3, Group, Mesh, Vector3 } from 'three';
-export interface Collider { id: string; box: Box3; camera: boolean; occluder: boolean; climbable: boolean; shape?: Mesh }
+export interface SolidVolume { overlapsBox(body: Box3): boolean; separationAlong(body: Box3, axis: 'x' | 'y' | 'z', sign: number): number; supportAt(position: Vector3, radius: number): number; segment(from: Vector3, to: Vector3, padding: number): number | null }
+export interface Collider { sensor?: boolean; volume?: SolidVolume; id: string; box: Box3; camera: boolean; occluder: boolean; climbable: boolean; shape?: Mesh; stepHeight?: number }
 export interface Room { id: string; name: string; bounds: Box3; subtitle: string }
 export interface HidingSpot { name: string; bounds: Box3; maxHeight: number }
 export interface Inspectable { name: string; position: Vector3; text: string; radius: number }

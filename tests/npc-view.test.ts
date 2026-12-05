@@ -32,7 +32,7 @@ test('視界の丸い障害物の空いた角は遮蔽物にならず、実体�
   expect(physics.segment(new Vector3(-.4, .2, 0), new Vector3(.4, .2, 0))).not.toBeNull();
 });
 
-test('ゲージ停止モードでも視認判定は続き、解除するとゼロから発見が進む', () => {
+test('無敵モードでも視認判定は続き、解除するとゼロから発見が進む', () => {
   const physics = new PhysicsWorld([]);
   const npc = new NpcController({ name: '人間', color: 0x888888, speed: .4, route: [{ position: new Vector3(), action: 'idle', duration: 999, facing: 0, label: '待機' }] }, physics); npc.update(0, 0);
   const player: PlayerState = { position: new Vector3(0, 0, 2), height: .1, crouched: false, grounded: true, speed: 0, yaw: 0, climbing: false };
