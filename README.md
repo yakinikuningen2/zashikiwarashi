@@ -199,3 +199,11 @@ npm.cmd test と npm.cmd run build で厳格な型チェックと各システム
 
 先に実プレイで作った .qa/expanded-progress.json、.qa/expanded-final-progress.json を後続の検証に使います。過去の .qa/trial-progress.json があれば、既存セーブの互換性も確認します。画像と検証用の記録は .qa/ に保存します。新しい依存ライブラリは追加していません。
 
+
+## OGP（リンク共有画像）
+
+公開URLは https://zashikiwarashi.vercel.app/ です。共有用の画像は public/ogp.png（1200×630px）。実際のキャラクターと住宅モデルを使い、ロゴと説明を組み合わせています。
+
+ゲーム本体の game.html と、Live Server用入口の index.html にOGP・X用のメタ情報を設定しています。メタ情報はJavaScriptの実行前からHTMLに含まれます。npm.cmd run build で画像を dist/ogp.png にコピーし、公開用HTMLにも反映します。Vercelに更新した dist を反映すると、上記URLのリンク共有に使われます。
+
+画像を作り直すときは npm.cmd run generate:ogp を実行し、内容を確認してから npm.cmd run build を実行します。レイアウトと撮影用シーンは scripts/ogp/scene.html にあり、通常のゲーム画面・キャラクターには変更を加えません。公開URLを変更する場合は両HTMLのcanonical・og:url・画像の絶対URLも更新してください。

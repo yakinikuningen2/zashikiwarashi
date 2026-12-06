@@ -31,7 +31,8 @@
     "test:grand-trial": "node scripts/check-expanded-final.mjs",
     "test:house-trial": "node scripts/check-house-trial.mjs",
     "test:athletic-solids": "node scripts/check-athletic-solids.mjs",
-    "test:athletic-static": "node scripts/check-athletic-static.mjs"
+    "test:athletic-static": "node scripts/check-athletic-static.mjs",
+    "generate:ogp": "node scripts/generate-ogp.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"
